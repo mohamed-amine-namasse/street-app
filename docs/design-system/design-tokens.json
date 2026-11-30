@@ -1,0 +1,63 @@
+{
+  "$schema": "https://tr.designtokens.org/format/",
+  "meta": {
+    "projectName": "URBANSCAN 3D — Street App",
+    "version": "1.0.0",
+    "framework": "React 19 + Vite 8 + Tailwind CSS v4 + Three.js"
+  },
+  "color": {
+    "primitive": {
+      "primary": { "$value": "#F59E0B", "$type": "color", "$description": "Ambre principal (CTA Cartographier, cône de vision, focus)" },
+      "secondary": { "$value": "#38BDF8", "$type": "color", "$description": "Sky (tramway, eau, voie survolée)" },
+      "emerald": { "$value": "#10B981", "$type": "color", "$description": "Émeraude (Ville entière, cache IndexedDB, bus)" },
+      "neutral": { "$value": "#0B1220", "$type": "color", "$description": "Fond nocturne WebGL" }
+    },
+    "semantic": {
+      "bg-canvas": { "$value": "#0B1220", "$type": "color" },
+      "bg-surface": { "$value": "#0C121E", "$type": "color", "$description": "Base de .glass-panel (rgba(12, 18, 30, 0.84))" },
+      "bg-elevated": { "$value": "#1E293B", "$type": "color" },
+      "text-primary": { "$value": "#F4F4F5", "$type": "color" },
+      "text-secondary": { "$value": "#A1A1AA", "$type": "color" },
+      "border-subtle": { "$value": "#334155", "$type": "color", "$description": "rgba(255, 255, 255, 0.12)" },
+      "border-strong": { "$value": "#FBBF24", "$type": "color" },
+      "action-primary": { "$value": "#F59E0B", "$type": "color" },
+      "status-success": { "$value": "#10B981", "$type": "color" },
+      "status-warning": { "$value": "#FBBF24", "$type": "color" },
+      "status-danger": { "$value": "#F43F5E", "$type": "color" },
+      "status-info": { "$value": "#38BDF8", "$type": "color" }
+    },
+    "typologies": {
+      "hospital": { "$value": "#EF4444", "$type": "color" },
+      "pharmacy": { "$value": "#22C55E", "$type": "color" },
+      "bank": { "$value": "#10B981", "$type": "color" },
+      "hotel": { "$value": "#8B5CF6", "$type": "color" },
+      "bakery": { "$value": "#F59E0B", "$type": "color" },
+      "fuel": { "$value": "#F97316", "$type": "color" },
+      "school": { "$value": "#06B6D4", "$type": "color" },
+      "food": { "$value": "#F43F5E", "$type": "color" },
+      "shop": { "$value": "#D97706", "$type": "color" },
+      "public": { "$value": "#0EA5E9", "$type": "color" },
+      "mosque": { "$value": "#14B8A6", "$type": "color" },
+      "church": { "$value": "#A855F7", "$type": "color" },
+      "office": { "$value": "#6366F1", "$type": "color" },
+      "residential": { "$value": "#94A3B8", "$type": "color" }
+    }
+  },
+  "typography": {
+    "fontFamily": {
+      "heading": { "$value": "'Inter', -apple-system, BlinkMacSystemFont, sans-serif", "$type": "fontFamily" },
+      "body": { "$value": "'Inter', -apple-system, BlinkMacSystemFont, sans-serif", "$type": "fontFamily" },
+      "mono": { "$value": "'JetBrains Mono', monospace", "$type": "fontFamily" }
+    }
+  },
+  "dimension": {
+    "spaceUnit": { "$value": "4px", "$type": "dimension" },
+    "radiusSm": { "$value": "8px", "$type": "dimension", "$description": "rounded-lg" },
+    "radiusMd": { "$value": "12px", "$type": "dimension", "$description": "rounded-xl" },
+    "radiusLg": { "$value": "16px", "$type": "dimension", "$description": "rounded-2xl" }
+  },
+  "duration": {
+    "fast": { "$value": "150ms", "$type": "duration" },
+    "normal": { "$value": "300ms", "$type": "duration" }
+  }
+}

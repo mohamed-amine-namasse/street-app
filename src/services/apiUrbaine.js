@@ -209,14 +209,19 @@ export async function recupererQuartierOSM(
   const requete = `[out:json][timeout:14];(
     way["building"]${filtreZone};
     way["highway"~"^(trunk|primary|secondary|tertiary|residential|unclassified|pedestrian)$"]${filtreZone};
+    way["tunnel"]["tunnel"!="no"]${filtreZone};
     way["railway"="tram"]${filtreZone};
+    way["aeroway"~"^(runway|aerodrome|terminal)$"]${filtreZone};
     way["natural"="coastline"]${filtreZone};
+    way["natural"~"^(ridge|cliff)$"]${filtreZone};
     way["natural"="water"]["water"~"^(sea|ocean)$"]${filtreZone};
     relation["natural"="water"]["water"~"^(sea|ocean)$"]${filtreZone};
     relation["boundary"="administrative"]["admin_level"="8"]${filtreZone};
-    node["railway"~"^(tram_stop|station)$"]${filtreZone};
+    node["railway"~"^(tram_stop|station|halt)$"]${filtreZone};
+    node["aeroway"~"^(aerodrome|terminal|helipad)$"]${filtreZone};
     node["highway"="bus_stop"]${filtreZone};
     node["natural"="tree"]${filtreZone};
+    node["natural"~"^(peak|volcano|saddle)$"]${filtreZone};
     node["amenity"]${filtreZone};
     node["shop"]${filtreZone};
     node["tourism"]${filtreZone};
@@ -232,18 +237,43 @@ export async function recupererQuartierOSM(
   const noeudsNommes = [];
   const arretsTramBruts = [];
   const busStops = [];
+  const trainStations = [];
+  const airports = [];
   const trees = [];
+  const mountains = [];
 
   (data.elements || []).forEach(el => {
     if (el.type !== 'node') return;
     const [px, pz] = projeterGeoVersLocal(el.lat, el.lon, refOrigine);
     const tags = el.tags || {};
 
-    if (tags.railway === 'tram_stop' || tags.railway === 'station') {
+    if (tags.railway === 'tram_stop' || tags.railway === 'station' || tags.railway === 'halt') {
       if (idsOsm.has(`n_${el.id}`)) return;
       idsOsm.add(`n_${el.id}`);
-      const isTerm = tags.terminus === 'yes' || /terminus/i.test(tags.name || '');
-      arretsTramBruts.push({ id: el.id, x: px, z: pz, name: tags.name || 'Station Tram', isTerminus: isTerm });
+      const estTram =
+        tags.railway === 'tram_stop' ||
+        tags.station === 'tram' ||
+        tags.tram === 'yes' ||
+        /tram/i.test(tags.name || '');
+      const estMetro = tags.station === 'subway' || tags.subway === 'yes' || /^m[ée]tro\b/i.test(tags.name || '');
+
+      if (estTram) {
+        const isTerm = tags.terminus === 'yes' || /terminus/i.test(tags.name || '');
+        arretsTramBruts.push({ id: el.id, x: px, z: pz, name: tags.name || 'Station Tram', isTerminus: isTerm });
+      } else if (!estMetro) {
+        trainStations.push({ id: el.id, x: px, z: pz, name: tags.name || 'Gare' });
+      }
+    } else if (tags.aeroway === 'aerodrome' || tags.aeroway === 'terminal' || tags.aeroway === 'helipad') {
+      if (idsOsm.has(`n_${el.id}`)) return;
+      idsOsm.add(`n_${el.id}`);
+      airports.push({
+        id: el.id,
+        x: px,
+        z: pz,
+        name: tags.name || tags.iata || (tags.aeroway === 'helipad' ? 'Héliport' : 'Aéroport'),
+        iata: tags.iata || '',
+        kind: tags.aeroway
+      });
     } else if (tags.highway === 'bus_stop') {
       if (idsOsm.has(`n_${el.id}`)) return;
       idsOsm.add(`n_${el.id}`);
@@ -252,6 +282,18 @@ export async function recupererQuartierOSM(
       if (idsOsm.has(`n_${el.id}`)) return;
       idsOsm.add(`n_${el.id}`);
       trees.push([px, pz]);
+    } else if (tags.natural === 'peak' || tags.natural === 'volcano' || tags.natural === 'saddle') {
+      if (idsOsm.has(`n_${el.id}`)) return;
+      idsOsm.add(`n_${el.id}`);
+      const altitude = parseFloat(tags.ele) || 0;
+      mountains.push({
+        id: el.id,
+        x: px,
+        z: pz,
+        name: tags.name || (tags.natural === 'volcano' ? 'Volcan' : tags.natural === 'saddle' ? 'Col' : 'Sommet'),
+        ele: altitude,
+        kind: tags.natural
+      });
     } else if (tags.amenity || tags.shop || tags.tourism || tags.office || tags.craft) {
       const typo = classerTypologieBatiment(tags, 4, 0);
       if (typo.isMajor) {
@@ -276,6 +318,9 @@ export async function recupererQuartierOSM(
   const rawCoastlines = [];
   const waterPolygons = [];
   const communePolygons = [];
+  const ridges = [];
+  const tunnels = [];
+  const runways = [];
   const arretsTramExistants = dernierQuartier?.tramStops || [];
 
   arretsTramBruts.forEach(arret => {
@@ -314,6 +359,9 @@ export async function recupererQuartierOSM(
       if (pts.length >= 2) {
         idsOsm.add(`w_${el.id}`);
         tramTracks.push(pts);
+        if (tags.tunnel && tags.tunnel !== 'no') {
+          tunnels.push({ id: el.id, pts, name: tags.name || '', kind: 'rail', width: 2.4 });
+        }
       }
     }
   });
@@ -437,7 +485,38 @@ export async function recupererQuartierOSM(
       const hw = tags.highway;
       const isMain = (rueMinuscule && rName.toLowerCase().includes(rueMinuscule)) || ['trunk', 'primary', 'secondary'].includes(hw);
       const largeurs = { trunk: 4.1, primary: 3.7, secondary: 3.1, tertiary: 2.5, residential: 2.1, pedestrian: 2.0, unclassified: 1.9 };
-      roads.push({ id: el.id, pts, name: rName, addrCity: tags['addr:city'] || '', isMain, width: largeurs[hw] || 2.1 });
+      const largeur = largeurs[hw] || 2.1;
+      const estTunnel = Boolean(tags.tunnel && tags.tunnel !== 'no');
+      roads.push({ id: el.id, pts, name: rName, addrCity: tags['addr:city'] || '', isMain, isTunnel: estTunnel, width: largeur });
+      if (estTunnel) {
+        tunnels.push({ id: el.id, pts, name: rName, kind: 'road', width: largeur });
+      }
+    } else if (tags.tunnel && tags.tunnel !== 'no') {
+      idsOsm.add(`w_${el.id}`);
+      tunnels.push({ id: el.id, pts, name: tags.name || '', kind: tags.railway ? 'rail' : 'road', width: tags.railway ? 2.4 : 3.0 });
+    } else if (tags.natural === 'ridge' || tags.natural === 'cliff') {
+      idsOsm.add(`w_${el.id}`);
+      ridges.push({ id: el.id, pts, name: tags.name || '', kind: tags.natural });
+    } else if (tags.aeroway === 'runway') {
+      idsOsm.add(`w_${el.id}`);
+      runways.push({ id: el.id, pts, name: tags.ref || tags.name || 'Piste', width: 5.5 });
+    } else if ((tags.aeroway === 'aerodrome' || tags.aeroway === 'terminal') && pts.length >= 2) {
+      idsOsm.add(`w_${el.id}`);
+      let sx = 0;
+      let sz = 0;
+      pts.forEach(([px, pz]) => { sx += px; sz += pz; });
+      const cx = sx / pts.length;
+      const cz = sz / pts.length;
+      if (!airports.some(a => Math.hypot(a.x - cx, a.z - cz) < 40)) {
+        airports.push({
+          id: el.id,
+          x: cx,
+          z: cz,
+          name: tags.name || tags.iata || 'Aéroport',
+          iata: tags.iata || '',
+          kind: tags.aeroway
+        });
+      }
     } else if (tags.natural === 'coastline') {
       idsOsm.add(`w_${el.id}`);
       rawCoastlines.push(pts);
@@ -533,7 +612,13 @@ export async function recupererQuartierOSM(
     tramTracks,
     tramStops,
     busStops,
+    trainStations,
+    airports,
+    runways,
     trees,
+    mountains,
+    ridges,
+    tunnels,
     waterPolygons,
     coastlines,
     communePolygons,
@@ -594,7 +679,13 @@ export function creerQuartierVideNeutre(libelleRue) {
     tramTracks: [],
     tramStops: [],
     busStops: [],
+    trainStations: [],
+    airports: [],
+    runways: [],
     trees: [],
+    mountains: [],
+    ridges: [],
+    tunnels: [],
     waterPolygons: [],
     coastlines: [],
     communePolygons: [],

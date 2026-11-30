@@ -116,7 +116,8 @@ export default function App() {
   const [origineGeo, setOrigineGeo] = useState({ lat: 48.873, lon: 2.332 });
   const [positionUtilisateurGeo, setPositionUtilisateurGeo] = useState(null);
   const [cleBadgeSelectionnee, setCleBadgeSelectionnee] = useState(null);
-  const [ficheVisible, setFicheVisible] = useState(true);
+  const [planVisible, setPlanVisible] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
+  const [ficheVisible, setFicheVisible] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
   const [modeNavigation, setModeNavigation] = useState('pan');
   const [conduiteActive, setConduiteActive] = useState(false);
   const [vitesseKmh, setVitesseKmh] = useState(0);
@@ -242,7 +243,13 @@ export default function App() {
       fusionne.tramTracks.push(...nouveauBloc.tramTracks);
       fusionne.tramStops.push(...nouveauBloc.tramStops);
       fusionne.busStops.push(...nouveauBloc.busStops);
+      if (nouveauBloc.trainStations) fusionne.trainStations = (fusionne.trainStations || []).concat(nouveauBloc.trainStations);
+      if (nouveauBloc.airports) fusionne.airports = (fusionne.airports || []).concat(nouveauBloc.airports);
+      if (nouveauBloc.runways) fusionne.runways = (fusionne.runways || []).concat(nouveauBloc.runways);
       fusionne.trees.push(...nouveauBloc.trees);
+      if (nouveauBloc.mountains) fusionne.mountains = (fusionne.mountains || []).concat(nouveauBloc.mountains);
+      if (nouveauBloc.ridges) fusionne.ridges = (fusionne.ridges || []).concat(nouveauBloc.ridges);
+      if (nouveauBloc.tunnels) fusionne.tunnels = (fusionne.tunnels || []).concat(nouveauBloc.tunnels);
       if (nouveauBloc.waterPolygons) fusionne.waterPolygons = (fusionne.waterPolygons || []).concat(nouveauBloc.waterPolygons);
       if (nouveauBloc.coastlines) fusionne.coastlines = (fusionne.coastlines || []).concat(nouveauBloc.coastlines);
       if (nouveauBloc.communePolygons?.length > 0) {
@@ -958,6 +965,8 @@ export default function App() {
         libelleProjet={libelleProjet}
         modeNavigation={modeNavigation}
         conduiteActive={conduiteActive}
+        planVisible={planVisible}
+        ficheVisible={ficheVisible}
         onLocaliser={localiserUtilisateur}
         onBasculerNavigation={() => {
           const prochain = modeNavRef.current === 'pan' ? 'orbit' : 'pan';
@@ -995,7 +1004,20 @@ export default function App() {
           genererVilleAvecProgression(etat.cityGenToken, 4, bbox);
         }}
         onBasculerConduite={() => basculerModeConduite()}
-        onBasculerFiche={() => setFicheVisible(v => !v)}
+        onBasculerPlan={() => {
+          setPlanVisible(v => {
+            const prochain = !v;
+            if (prochain && window.innerWidth < 640) setFicheVisible(false);
+            return prochain;
+          });
+        }}
+        onBasculerFiche={() => {
+          setFicheVisible(v => {
+            const prochain = !v;
+            if (prochain && window.innerWidth < 640) setPlanVisible(false);
+            return prochain;
+          });
+        }}
       />
 
       <HudConduite
@@ -1008,6 +1030,8 @@ export default function App() {
       />
 
       <PlanCadastral2D
+        visible={planVisible}
+        onFermer={() => setPlanVisible(false)}
         quartier={quartierCourant}
         origineGeo={origineGeo}
         positionUtilisateurGeo={positionUtilisateurGeo}
@@ -1106,10 +1130,6 @@ export default function App() {
             'Boulevard Haussmann, Paris';
           if (!requeteSaisie.trim()) setRequeteSaisie(q);
           lancerScanUrbain(q, null, true);
-        }}
-        onChoisirPredefini={q => {
-          setRequeteSaisie(q);
-          lancerScanUrbain(q, null, false);
         }}
       />
 

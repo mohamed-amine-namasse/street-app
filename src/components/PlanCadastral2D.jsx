@@ -4,6 +4,8 @@ import { deprojeterLocalVersGeo, projeterGeoVersLocal } from '../utils/geometrie
 
 // Plan cadastral 2D interactif avec recherche de rues et contrôles de zoom
 export function PlanCadastral2D({
+  visible = true,
+  onFermer,
   quartier,
   origineGeo,
   positionUtilisateurGeo,
@@ -176,11 +178,23 @@ export function PlanCadastral2D({
     });
   }
 
+  if (!visible) return null;
+
   return (
-    <aside className="fixed top-16 left-3 z-20 glass-panel rounded-2xl p-2.5 w-48 sm:w-60 pointer-events-auto">
+    <aside className="fixed top-28 sm:top-16 left-2.5 sm:left-3 z-20 glass-panel rounded-2xl p-2 sm:p-2.5 w-48 sm:w-60 pointer-events-auto">
       <div className="flex items-center justify-between gap-1 mb-1.5">
         <span className="text-[10px] font-mono-tech uppercase tracking-wider text-amber-300 font-semibold">Plan 2D</span>
         <div className="flex items-center gap-1">
+          {onFermer && (
+            <button
+              type="button"
+              onClick={onFermer}
+              className="sm:hidden w-5 h-5 rounded bg-white/10 hover:bg-white/20 flex items-center justify-center text-[10px] text-zinc-300"
+              title="Fermer le Plan 2D"
+            >
+              ✕
+            </button>
+          )}
           <button
             type="button"
             onClick={e => { e.stopPropagation(); onAjusterToutAfficher(); }}
@@ -280,7 +294,7 @@ export function PlanCadastral2D({
       </div>
 
       {/* Canevas SVG 2D */}
-      <div className="rounded-xl overflow-hidden border border-white/10 bg-slate-950/90 aspect-square flex items-center justify-center relative cursor-grab active:cursor-grabbing">
+      <div className="rounded-xl overflow-hidden border border-white/10 bg-slate-950/90 h-36 sm:h-auto sm:aspect-square flex items-center justify-center relative cursor-grab active:cursor-grabbing">
         <svg
           ref={svgRef}
           viewBox="0 0 200 200"
@@ -375,6 +389,85 @@ export function PlanCadastral2D({
               strokeDasharray="3,2"
             />
           ))}
+
+          {(quartier?.ridges || []).map((ridge, idx) => (
+            <polyline
+              key={`ridge_${ridge.id || idx}`}
+              points={(ridge.pts || []).map(([x, z]) => versSvg(x, z).map(v => v.toFixed(1)).join(',')).join(' ')}
+              fill="none"
+              stroke="#a8a29e"
+              strokeWidth={2.0}
+              strokeDasharray="4,2"
+            />
+          ))}
+
+          {(quartier?.tunnels || []).map((t, idx) => (
+            <polyline
+              key={`tunnel_${t.id || idx}`}
+              points={(t.pts || []).map(([x, z]) => versSvg(x, z).map(v => v.toFixed(1)).join(',')).join(' ')}
+              fill="none"
+              stroke="#a855f7"
+              strokeWidth={2.6}
+              strokeDasharray="2.5,2.5"
+              strokeLinecap="round"
+            />
+          ))}
+
+          {(quartier?.mountains || []).map((m, idx) => {
+            const [mx, my] = versSvg(m.x, m.z);
+            return (
+              <polygon
+                key={`mont_${m.id || idx}`}
+                points={`${mx.toFixed(1)},${(my - 4.2).toFixed(1)} ${(mx - 3.6).toFixed(1)},${(my + 2.6).toFixed(1)} ${(mx + 3.6).toFixed(1)},${(my + 2.6).toFixed(1)}`}
+                fill="#a8a29e"
+                stroke="#f8fafc"
+                strokeWidth={0.8}
+              />
+            );
+          })}
+
+          {(quartier?.runways || []).map((piste, idx) => (
+            <polyline
+              key={`piste_${piste.id || idx}`}
+              points={(piste.pts || []).map(([x, z]) => versSvg(x, z).map(v => v.toFixed(1)).join(',')).join(' ')}
+              fill="none"
+              stroke="#64748b"
+              strokeWidth={4.2}
+              strokeLinecap="butt"
+            />
+          ))}
+
+          {(quartier?.trainStations || []).map((g, idx) => {
+            const [gx, gy] = versSvg(g.x, g.z);
+            return (
+              <rect
+                key={`gare_${g.id || idx}`}
+                x={(gx - 2.8).toFixed(1)}
+                y={(gy - 2.8).toFixed(1)}
+                width={5.6}
+                height={5.6}
+                rx={1.2}
+                fill="#fb923c"
+                stroke="#0f172a"
+                strokeWidth={0.9}
+              />
+            );
+          })}
+
+          {(quartier?.airports || []).map((a, idx) => {
+            const [ax, ay] = versSvg(a.x, a.z);
+            return (
+              <circle
+                key={`aero_${a.id || idx}`}
+                cx={ax.toFixed(1)}
+                cy={ay.toFixed(1)}
+                r={3.6}
+                fill="#22d3ee"
+                stroke="#0f172a"
+                strokeWidth={1.0}
+              />
+            );
+          })}
 
           {(quartier?.buildings || []).map((b, idx) => {
             const theme = THEMES_TYPOLOGIE[b.themeKey] || THEMES_TYPOLOGIE.res_0;

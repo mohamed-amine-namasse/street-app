@@ -35,9 +35,9 @@ export function FicheUrbaine({
   );
 
   // Calcul des compteurs de typologies sur le périmètre de la commune active
-  const { entreesTypo, themesParCle, nbBatiments, nbTrams, nbTerminus, nbBus } = useMemo(() => {
+  const { entreesTypo, themesParCle, nbBatiments, nbTrams, nbTerminus, nbBus, nbMontagnes, nbTunnels, nbGares, nbAeroports } = useMemo(() => {
     if (!quartierFiltre) {
-      return { entreesTypo: [], themesParCle: {}, nbBatiments: 0, nbTrams: 0, nbTerminus: 0, nbBus: 0 };
+      return { entreesTypo: [], themesParCle: {}, nbBatiments: 0, nbTrams: 0, nbTerminus: 0, nbBus: 0, nbMontagnes: 0, nbTunnels: 0, nbGares: 0, nbAeroports: 0 };
     }
     synchroniserStatsTypologieQuartier(quartierFiltre);
     const counts = quartierFiltre.typologyCounts || {};
@@ -48,7 +48,11 @@ export function FicheUrbaine({
       nbBatiments: (quartierFiltre.buildings || []).length,
       nbTrams: (quartierFiltre.tramStops || []).length,
       nbTerminus: (quartierFiltre.tramStops || []).filter(s => s.isTerminus).length,
-      nbBus: (quartierFiltre.busStops || []).length
+      nbBus: (quartierFiltre.busStops || []).length,
+      nbMontagnes: (quartierFiltre.mountains || []).length,
+      nbTunnels: (quartierFiltre.tunnels || []).length,
+      nbGares: (quartierFiltre.trainStations || []).length,
+      nbAeroports: (quartierFiltre.airports || []).length
     };
   }, [quartierFiltre]);
 
@@ -77,6 +81,54 @@ export function FicheUrbaine({
         }))
       };
     }
+    if (cleBadgeSelectionnee === '__MOUNTAINS__') {
+      return {
+        titreDropdown: `⛰️ Montagnes & Sommets (${nbMontagnes})`,
+        elementsDropdown: (quartierFiltre.mountains || []).map((m, idx) => ({
+          name: m.name || `Sommet #${idx + 1}`,
+          meta: m.ele > 0 ? `${Math.round(m.ele)} m` : 'SOMMET',
+          x: m.x,
+          z: m.z
+        }))
+      };
+    }
+    if (cleBadgeSelectionnee === '__TUNNELS__') {
+      return {
+        titreDropdown: `🚇 Tunnels (${nbTunnels})`,
+        elementsDropdown: (quartierFiltre.tunnels || []).map((t, idx) => {
+          const pts = t.pts || [];
+          const mil = pts.length > 0 ? pts[Math.floor(pts.length / 2)] : [0, 0];
+          return {
+            name: t.name || `Tunnel #${idx + 1}`,
+            meta: t.kind === 'rail' ? 'RAIL' : 'ROUTE',
+            x: mil[0],
+            z: mil[1]
+          };
+        })
+      };
+    }
+    if (cleBadgeSelectionnee === '__TRAINS__') {
+      return {
+        titreDropdown: `🚉 Gares ferroviaires (${nbGares})`,
+        elementsDropdown: (quartierFiltre.trainStations || []).map((g, idx) => ({
+          name: g.name || `Gare #${idx + 1}`,
+          meta: 'GARE',
+          x: g.x,
+          z: g.z
+        }))
+      };
+    }
+    if (cleBadgeSelectionnee === '__AIRPORTS__') {
+      return {
+        titreDropdown: `✈️ Aéroports & Aérodromes (${nbAeroports})`,
+        elementsDropdown: (quartierFiltre.airports || []).map((a, idx) => ({
+          name: a.iata ? `${a.name} (${a.iata})` : a.name || `Aéroport #${idx + 1}`,
+          meta: a.kind === 'helipad' ? 'HÉLIPORT' : 'AÉROPORT',
+          x: a.x,
+          z: a.z
+        }))
+      };
+    }
     const correspondants = (quartierFiltre.buildings || []).filter(
       b => Array.isArray(b.categoryKeys) && b.categoryKeys.includes(cleBadgeSelectionnee)
     );
@@ -93,7 +145,7 @@ export function FicheUrbaine({
         return { name: ligne, meta: `R+${Math.max(1, Math.round(b.levels || 4) - 1)}`, x: centre.x, z: centre.z };
       })
     };
-  }, [cleBadgeSelectionnee, quartierFiltre, nbTrams, nbBus]);
+  }, [cleBadgeSelectionnee, quartierFiltre, nbTrams, nbBus, nbMontagnes, nbTunnels, nbGares, nbAeroports]);
 
   const elementsFiltres = useMemo(() => {
     const norm = normaliserTexteRecherche(filtreTypo);
@@ -121,7 +173,7 @@ export function FicheUrbaine({
     : ['Pierre de taille', 'Toiture Zinc'];
 
   return (
-    <aside className="panneau-rapport fixed top-16 right-3 z-20 w-[calc(100%-1.5rem)] sm:w-80 glass-panel rounded-2xl p-4 transition-all duration-300 max-h-[65vh] overflow-y-auto no-scrollbar pointer-events-auto">
+    <aside className="panneau-rapport fixed top-28 sm:top-16 left-2.5 sm:left-auto right-2.5 sm:right-3 z-20 sm:w-80 glass-panel rounded-2xl p-3.5 sm:p-4 transition-all duration-300 max-h-[calc(100vh-17rem)] sm:max-h-[65vh] overflow-y-auto no-scrollbar pointer-events-auto">
       <div className="flex items-start justify-between gap-2 mb-2.5">
         <div>
           <div className="flex items-center gap-1.5">
@@ -221,7 +273,7 @@ export function FicheUrbaine({
           Typologies Bâties &amp; Pôles Détectés <span className="text-zinc-500">(cliquer pour lister)</span>
         </span>
         <div className="flex flex-wrap gap-1.5">
-          {entreesTypo.length === 0 && nbTrams === 0 && nbBus === 0 && (
+          {entreesTypo.length === 0 && nbTrams === 0 && nbBus === 0 && nbMontagnes === 0 && nbTunnels === 0 && nbGares === 0 && nbAeroports === 0 && (
             <span className="text-[10px] font-mono-tech text-zinc-400">Îlot résidentiel continu</span>
           )}
           {entreesTypo.map(([libelle, count]) => {
@@ -262,6 +314,50 @@ export function FicheUrbaine({
               }`}
             >
               🚌 Bus ({nbBus})
+            </button>
+          )}
+          {nbMontagnes > 0 && (
+            <button
+              type="button"
+              onClick={() => gererClicBadge('__MOUNTAINS__')}
+              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-stone-500/25 border-stone-400/45 text-stone-200 ${
+                cleBadgeSelectionnee === '__MOUNTAINS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+              }`}
+            >
+              ⛰️ Montagnes ({nbMontagnes})
+            </button>
+          )}
+          {nbTunnels > 0 && (
+            <button
+              type="button"
+              onClick={() => gererClicBadge('__TUNNELS__')}
+              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-purple-500/25 border-purple-400/45 text-purple-200 ${
+                cleBadgeSelectionnee === '__TUNNELS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+              }`}
+            >
+              🚇 Tunnels ({nbTunnels})
+            </button>
+          )}
+          {nbGares > 0 && (
+            <button
+              type="button"
+              onClick={() => gererClicBadge('__TRAINS__')}
+              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-orange-500/25 border-orange-400/45 text-orange-200 ${
+                cleBadgeSelectionnee === '__TRAINS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+              }`}
+            >
+              🚉 Gares ({nbGares})
+            </button>
+          )}
+          {nbAeroports > 0 && (
+            <button
+              type="button"
+              onClick={() => gererClicBadge('__AIRPORTS__')}
+              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-cyan-500/25 border-cyan-400/45 text-cyan-200 ${
+                cleBadgeSelectionnee === '__AIRPORTS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+              }`}
+            >
+              ✈️ Aéroports ({nbAeroports})
             </button>
           )}
         </div>

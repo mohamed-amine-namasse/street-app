@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- saved from url=(0050)https://cda.annestay.com/design-system-studio.html -->
-<html lang="fr" class="dark" style="--ds-font-heading: 'Times New Roman', Times, serif; --ds-font-body: 'Times New Roman', Times, serif; --ds-font-mono: monospace;"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<html lang="fr" class="dark" style="--ds-font-heading: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; --ds-font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; --ds-font-mono: 'JetBrains Mono', monospace;"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
   
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Design System Studio — Cahier des Charges &amp; Générateur Live</title>
@@ -8920,83 +8920,107 @@
     function buildDefaultComponentSpecs(componentsList) {
       const customPresets = {
         'button': {
-          tokens: { px: 10, py: 4, gap: 6, radius: 'inherit', borderWidth: 1, fontSize: 14, fontWeight: '400', minHeight: 28, boxShadow: 'none', transition: 'none', letterSpacing: 'normal', textTransform: 'none' },
-          customCss: [],
-          doUsage: 'Déclencher une action principale ou secondaire immédiate (soumettre un formulaire, confirmer une modale, lancer un export).',
-          dontUsage: 'Ne pas utiliser pour naviguer vers une autre page ou URL externe (utiliser le composant Link).',
-          anatomy: ['1. Conteneur interactif (<button>)', '2. Icône de gauche (Leading Icon — optionnel)', '3. Label texte (verbe d’action à l’infinitif)', '4. Indicateur de chargement (Spinner) ou icône de droite'],
-          props: [
-            { name: 'variant', type: "'primary' | 'secondary' | 'ghost' | 'danger'", defaultVal: "'primary'", required: false, desc: 'Style visuel selon la hiérarchie d’action' },
-            { name: 'size', type: "'sm' | 'md' | 'lg'", defaultVal: "'md'", required: false, desc: 'Taille et densité du bouton' },
-            { name: 'isLoading', type: 'boolean', defaultVal: 'false', required: false, desc: 'Affiche un spinner et bloque les clics multiples' },
-            { name: 'disabled', type: 'boolean', defaultVal: 'false', required: false, desc: 'Désactive l’interaction utilisateur' }
+          tokens: { px: 10, py: 8, gap: 6, radius: '12px', borderWidth: 1, fontSize: 12, fontWeight: '600', minHeight: 34, boxShadow: '0 10px 25px -5px rgba(0,0,0,0.45)', transition: 'all 150ms cubic-bezier(0.4,0,0.2,1)', letterSpacing: 'normal', textTransform: 'none' },
+          customCss: [
+            { property: 'backdrop-filter', value: 'blur(14px)', state: 'default', target: '', enabled: true }
           ],
-          ariaRole: 'button natif, aria-disabled, aria-busy',
+          doUsage: 'Déclencher les actions HUD (Ma position, Glisser/Pivoter, Étendre la ville, Conduire, Cartographier, Ville entière).',
+          dontUsage: 'Ne pas utiliser pour les filtres passifs ; utiliser les badges de typologie ou chips prédéfinis.',
+          anatomy: ['1. Conteneur glass-panel ou dégradé (amber/emerald)', '2. Icône SVG ou Emoji sémantique', '3. Libellé court en français'],
+          props: [
+            { name: 'onClick', type: '() => void', defaultVal: '-', required: true, desc: 'Action déclenchée sur la scène 3D ou l’API' },
+            { name: 'disabled', type: 'boolean', defaultVal: 'false', required: false, desc: 'Désactive pendant chargementScan ou chargementVille' },
+            { name: 'title', type: 'string', defaultVal: "''", required: false, desc: 'Infobulle descriptive au survol' }
+          ],
+          ariaRole: 'button natif',
           keyboard: 'Entrée / Espace : Activer • Tab : Focus suivant'
         },
         'text-input': {
-          tokens: { px: 8, py: 4, gap: 4, radius: 'inherit', borderWidth: 1, fontSize: 14, fontWeight: '400', minHeight: 28 },
-          doUsage: 'Saisir une donnée texte courte sur une seule ligne (nom, email, mot de passe, montant numérique).',
-          dontUsage: 'Ne jamais afficher un champ sans <label> visible associé (le placeholder ne remplace jamais un label).',
-          anatomy: ['1. Label (<label for="...">) + indicateur requis', '2. Wrapper Input (Icône préfixe / <input> / Action suffixe)', '3. Helper Text (aria-describedby)', '4. Message d’erreur (role="alert")'],
+          tokens: { px: 10, py: 8, gap: 6, radius: '12px', borderWidth: 1, fontSize: 13, fontWeight: '400', minHeight: 36, boxShadow: 'none', transition: 'border-color 150ms ease' },
+          doUsage: 'Saisir une ville ou adresse dans BarreRecherche pour lancer le géocodage Nominatim / Photon.',
+          dontUsage: 'Ne jamais bloquer la saisie pendant le déplacement libre sur la carte 3D.',
+          anatomy: ['1. Input transparent dans conteneur glass-panel', '2. Placeholder explicite', '3. Boutons submit Cartographier / Ville entière'],
           props: [
-            { name: 'label', type: 'string', defaultVal: "''", required: true, desc: 'Libellé visible obligatoire lié au champ' },
-            { name: 'type', type: "'text' | 'email' | 'password' | 'number'", defaultVal: "'text'", required: false, desc: 'Type natif HTML du champ' },
-            { name: 'error', type: 'string | undefined', defaultVal: 'undefined', required: false, desc: 'Message d’erreur déclenchant l’état invalide' },
-            { name: 'readOnly', type: 'boolean', defaultVal: 'false', required: false, desc: 'Champ consultable et copiable mais non modifiable' }
+            { name: 'value', type: 'string', defaultVal: "''", required: true, desc: 'Valeur contrôlée requeteSaisie' },
+            { name: 'onChange', type: '(val: string) => void', defaultVal: '-', required: true, desc: 'Met à jour la requête saisie' }
           ],
-          ariaRole: 'aria-invalid, aria-describedby, aria-required',
-          keyboard: 'Tab : Focus dans le champ • Flèches : Curseur • Échap : Quitter'
+          ariaRole: 'textbox',
+          keyboard: 'Entrée : Lancer Cartographier • Tab : Bouton suivant'
+        },
+        'search-input': {
+          tokens: { px: 8, py: 4, gap: 4, radius: '8px', borderWidth: 1, fontSize: 11, fontWeight: '500', minHeight: 28 },
+          doUsage: 'Filtrer les rues générées (PlanCadastral2D) ou les bâtiments d’une typologie (FicheUrbaine).',
+          dontUsage: 'Ne pas déclencher d’appel réseau sur la frappe ; filtrer uniquement les données locales déjà chargées.',
+          anatomy: ['1. Champ monospace / sans-serif', '2. Bouton d’effacement rapide (✕)', '3. Liste déroulante de résultats cliquables'],
+          props: [
+            { name: 'value', type: 'string', defaultVal: "''", required: true, desc: 'Terme de recherche ou filtre typologie' },
+            { name: 'onClear', type: '() => void', defaultVal: '-', required: false, desc: 'Réinitialise le filtre' }
+          ],
+          ariaRole: 'searchbox',
+          keyboard: 'Entrée : Centrer sur le 1er résultat • Échap : Fermer la liste'
         },
         'select': {
-          tokens: { px: 8, py: 4, gap: 4, radius: 'inherit', borderWidth: 1, fontSize: 14, fontWeight: '400', minHeight: 28 },
-          doUsage: 'Choisir une ou plusieurs valeurs parmi une liste de plus de 5 options.',
-          dontUsage: 'Éviter pour moins de 4 options (préférer RadioGroup ou SegmentedControl pour garder les choix visibles).',
-          anatomy: ['1. Label associé', '2. Trigger Button (combobox)', '3. Chevron indicateur', '4. Popover Listbox + Options + Checkmark'],
+          tokens: { px: 6, py: 4, gap: 4, radius: '8px', borderWidth: 1, fontSize: 10, fontWeight: '600', minHeight: 26 },
+          doUsage: 'Sélectionner instantanément une ville déjà enregistrée dans IndexedDB (⚡ Cache).',
+          dontUsage: 'Ne pas afficher le sélecteur si villesEnCache est vide.',
+          anatomy: ['1. Select compact monospace', '2. Option par défaut ⚡ Cache (N)', '3. Options villes avec ★ si ville complète et compteur bâtiments'],
           props: [
-            { name: 'options', type: 'Array<{label: string, value: string}>', defaultVal: '[]', required: true, desc: 'Tableau des options sélectionnables' },
-            { name: 'searchable', type: 'boolean', defaultVal: 'true', required: false, desc: 'Active le filtrage clavier dans la liste' },
-            { name: 'multiple', type: 'boolean', defaultVal: 'false', required: false, desc: 'Autorise la sélection multiple avec tags' }
+            { name: 'villesEnCache', type: 'Array<MetaVille>', defaultVal: '[]', required: true, desc: 'Métadonnées lues depuis IndexedDB via useCacheVilles' },
+            { name: 'onChargerVilleCache', type: '(cle: string) => void', defaultVal: '-', required: true, desc: 'Restaure la ville sélectionnée' }
           ],
-          ariaRole: 'role="combobox", aria-expanded, aria-controls, role="listbox"',
-          keyboard: 'Flèches Haut/Bas : Parcourir • Entrée : Sélectionner • Échap : Fermer'
+          ariaRole: 'combobox natif (<select>)',
+          keyboard: 'Flèches Haut/Bas : Parcourir • Entrée : Charger la ville'
         },
         'badge': {
-          tokens: { px: 6, py: 2, gap: 4, radius: 'inherit', borderWidth: 1, fontSize: 12, fontWeight: '400', minHeight: 20 },
-          doUsage: 'Afficher un statut sémantique court, une catégorie ou un compteur passif.',
-          dontUsage: 'Ne pas confondre avec un bouton cliquable si aucune action de filtrage ou suppression n’y est rattachée.',
-          anatomy: ['1. Pastille de statut (Dot 6px — optionnel)', '2. Label court (1 à 2 mots maximum)', '3. Bouton de suppression (si variante Chip/Tag)'],
+          tokens: { px: 8, py: 2, gap: 4, radius: '6px', borderWidth: 1, fontSize: 10, fontWeight: '600', minHeight: 22 },
+          doUsage: 'Afficher et filtrer les typologies bâties (THEMES_TYPOLOGIE), arrêts Tram/Bus et tags matériaux.',
+          dontUsage: 'Ne pas désynchroniser la couleur du badge avec celle du bâtiment 3D et du polygone 2D.',
+          anatomy: ['1. Emoji / icône typologique', '2. Libellé canonique', '3. Compteur entre parenthèses'],
           props: [
-            { name: 'status', type: "'success' | 'warning' | 'danger' | 'info' | 'neutral'", defaultVal: "'neutral'", required: false, desc: 'Couleur sémantique du badge' },
-            { name: 'removable', type: 'boolean', defaultVal: 'false', required: false, desc: 'Ajoute une croix de suppression accessible' }
+            { name: 'cleBadge', type: 'string', defaultVal: "''", required: true, desc: 'Clé canonique de la typologie ou __TRAM__ / __BUS__' },
+            { name: 'actif', type: 'boolean', defaultVal: 'false', required: false, desc: 'Ajoute ring-2 ring-amber-400 si sélectionné' }
           ],
-          ariaRole: 'status (si dynamique)',
-          keyboard: 'Delete / Backspace : Supprimer le tag (si removable=true)'
+          ariaRole: 'button',
+          keyboard: 'Entrée / Espace : Ouvrir ou fermer la liste des bâtiments'
         },
         'card': {
-          tokens: { px: 12, py: 12, gap: 8, radius: 'inherit', borderWidth: 1, fontSize: 14, fontWeight: '400', minHeight: 80 },
-          doUsage: 'Regrouper des informations homogènes relatives à une seule entité (projet, profil, métrique).',
-          dontUsage: 'Éviter d’imbriquer plus de 2 niveaux de cartes (Card dans Card) pour ne pas alourdir l’interface.',
-          anatomy: ['1. Card Header (Titre + Badge / Action)', '2. Card Body (Contenu principal)', '3. Card Footer (Métadonnées ou boutons d’action)'],
-          props: [
-            { name: 'elevation', type: "'surface' | 'elevated'", defaultVal: "'surface'", required: false, desc: 'Niveau de profondeur de la carte' },
-            { name: 'interactive', type: 'boolean', defaultVal: 'false', required: false, desc: 'Active l’effet de survol et le focus si toute la carte est cliquable' }
+          tokens: { px: 16, py: 16, gap: 10, radius: '16px', borderWidth: 1, fontSize: 12, fontWeight: '400', minHeight: 80, boxShadow: '0 18px 45px -10px rgba(0, 0, 0, 0.72)', transition: 'all 300ms ease' },
+          customCss: [
+            { property: 'backdrop-filter', value: 'blur(14px)', state: 'default', target: '', enabled: true }
           ],
-          ariaRole: 'region ou article (avec aria-labelledby)',
-          keyboard: 'Tab : Naviguer à travers les contrôles interactifs internes'
+          doUsage: 'Encapsuler les panneaux HUD flottants (PlanCadastral2D, FicheUrbaine, EcranChargementVille) avec .glass-panel.',
+          dontUsage: 'Éviter les fonds opaques qui masquent inutilement la scène Three.js en arrière-plan.',
+          anatomy: ['1. Conteneur .glass-panel rounded-2xl', '2. En-tête monospace + actions', '3. Grille de métriques / contenu scrollable'],
+          props: [
+            { name: 'visible', type: 'boolean', defaultVal: 'true', required: true, desc: 'Contrôle l’affichage du panneau' }
+          ],
+          ariaRole: 'complementary (<aside>)',
+          keyboard: 'Tab : Naviguer dans les contrôles du panneau'
+        },
+        'toast': {
+          tokens: { px: 16, py: 6, gap: 6, radius: '9999px', borderWidth: 1, fontSize: 12, fontWeight: '500', minHeight: 28, transition: 'opacity 300ms ease' },
+          doUsage: 'Informer brièvement l’utilisateur (chargement IndexedDB, géolocalisation, changement de mode, erreur OSM).',
+          dontUsage: 'Ne pas bloquer les interactions sur la carte 3D (pointer-events-none).',
+          anatomy: ['1. Pilule .glass-panel centrée en haut', '2. Message court en amber-200'],
+          props: [
+            { name: 'message', type: 'string', defaultVal: "'Prêt'", required: true, desc: 'Texte de notification' },
+            { name: 'visible', type: 'boolean', defaultVal: 'false', required: true, desc: 'Contrôle l’opacité (opacity-100 / opacity-0)' }
+          ],
+          ariaRole: 'status',
+          keyboard: 'Non focusable (notification passive)'
         },
         'modal': {
-          tokens: { px: 16, py: 12, gap: 10, radius: 'inherit', borderWidth: 1, fontSize: 14, fontWeight: '400', minHeight: 140 },
-          doUsage: 'Demander une confirmation critique ou saisir une information courte sans quitter le contexte.',
-          dontUsage: 'Ne pas utiliser pour des formulaires longs ou multi-étapes (préférer une page dédiée ou un Drawer).',
-          anatomy: ['1. Backdrop (Overlay assombri)', '2. Dialog Container (Focus Trap)', '3. Header + Titre + Bouton Fermer (✕)', '4. Body scrollable', '5. Footer (Annuler / Confirmer)'],
+          tokens: { px: 20, py: 16, gap: 10, radius: '16px', borderWidth: 1, fontSize: 13, fontWeight: '500', minHeight: 140, boxShadow: '0 25px 50px -12px rgba(0,0,0,0.85)' },
+          doUsage: 'Afficher la progression de génération intégrale d’une ville (EcranChargementVille) avec bouton Stop.',
+          dontUsage: 'Ne pas utiliser pour les chargements de secteurs unitaires (utiliser un toast ou .ai-loading).',
+          anatomy: ['1. Backdrop flouté bg-slate-950/75', '2. Carte .glass-panel bordure emerald-400/50', '3. Barre de progression + compteur quartiers/bâtiments + bouton Stop'],
           props: [
-            { name: 'open', type: 'boolean', defaultVal: 'false', required: true, desc: 'Contrôle l’état d’ouverture de la modale' },
-            { name: 'onOpenChange', type: '(open: boolean) => void', defaultVal: '-', required: true, desc: 'Callback de fermeture (Échap, clic backdrop)' },
-            { name: 'title', type: 'string', defaultVal: "''", required: true, desc: 'Titre obligatoire annoncé par les lecteurs d’écran' }
+            { name: 'visible', type: 'boolean', defaultVal: 'false', required: true, desc: 'Affiche ou masque la modale' },
+            { name: 'pourcentage', type: 'number', defaultVal: '0', required: true, desc: 'Progression de 0 à 100%' },
+            { name: 'onArreter', type: '() => void', defaultVal: '-', required: true, desc: 'Interrompt la génération en cours' }
           ],
-          ariaRole: '<dialog> natif ou role="dialog", aria-modal="true", aria-labelledby',
-          keyboard: 'Échap : Fermer et restaurer le focus • Tab : Focus Trap circulaire'
+          ariaRole: 'dialog',
+          keyboard: 'Clic sur Stop : Interrompre la génération et sauvegarder l’avancement'
         }
       };
 
@@ -9004,7 +9028,7 @@
       componentsList.forEach(c => {
         const preset = customPresets[c.id] || {};
         specs[c.id] = {
-          tokens: Object.assign({ px: 10, py: 4, gap: 6, radius: 'inherit', borderWidth: 1, fontSize: 14, fontWeight: '400', minHeight: 28, boxShadow: 'none', transition: 'none', letterSpacing: 'normal', textTransform: 'none' }, preset.tokens || {}),
+          tokens: Object.assign({ px: 10, py: 6, gap: 6, radius: '12px', borderWidth: 1, fontSize: 12, fontWeight: '500', minHeight: 32, boxShadow: '0 10px 25px -5px rgba(0,0,0,0.45)', transition: 'all 150ms cubic-bezier(0.4,0,0.2,1)', letterSpacing: 'normal', textTransform: 'none' }, preset.tokens || {}),
           customCss: preset.customCss ? JSON.parse(JSON.stringify(preset.customCss)) : [],
           doUsage: preset.doUsage || ('Utiliser ' + c.name + ' pour ' + c.desc.toLowerCase() + ' en respectant la hiérarchie visuelle du Design System.'),
           dontUsage: preset.dontUsage || ('Ne pas détourner ' + c.name + ' de sa fonction première ni surcharger ses styles avec des valeurs codées en dur.'),
@@ -9038,165 +9062,134 @@
     function getDefaultState() {
       const defaultComponents = [
         // A. Actions & Contrôles
-        { id: 'button', cat: 'A. Actions & Contrôles', name: 'Button', desc: 'Primary, Secondary, Ghost, Outline, Danger (xs, sm, md, lg)', status: 'todo' },
-        { id: 'icon-button', cat: 'A. Actions & Contrôles', name: 'IconButton', desc: 'Bouton icône carré/rond avec aria-label obligatoire', status: 'todo' },
-        { id: 'segmented', cat: 'A. Actions & Contrôles', name: 'ButtonGroup / SegmentedControl', desc: 'Groupe de boutons liés ou bascule entre vues', status: 'todo' },
-        { id: 'close-button', cat: 'A. Actions & Contrôles', name: 'CloseButton', desc: 'Bouton de fermeture standard (aria-label="Fermer")', status: 'todo' },
-        { id: 'link', cat: 'A. Actions & Contrôles', name: 'Link', desc: 'Lien inline et autonome avec icône externe', status: 'todo' },
-        // B. Formulaires & Inputs
-        { id: 'text-input', cat: 'B. Formulaires & Saisie', name: 'TextInput / Number / Password', desc: 'Avec label, helper text, état erreur et icônes', status: 'todo' },
-        { id: 'textarea', cat: 'B. Formulaires & Saisie', name: 'Textarea', desc: 'Auto-resize et compteur de caractères', status: 'todo' },
-        { id: 'select', cat: 'B. Formulaires & Saisie', name: 'Select / Combobox', desc: 'Liste déroulante avec recherche et multi-select', status: 'todo' },
-        { id: 'checkbox', cat: 'B. Formulaires & Saisie', name: 'Checkbox & CheckboxGroup', desc: 'Inclut l’état indéterminé (indeterminate)', status: 'todo' },
-        { id: 'radio', cat: 'B. Formulaires & Saisie', name: 'Radio & RadioGroup', desc: 'Classique et variante Radio Card', status: 'todo' },
-        { id: 'switch', cat: 'B. Formulaires & Saisie', name: 'Switch / Toggle', desc: 'Activation binaire immédiate (role="switch")', status: 'todo' },
-        { id: 'slider', cat: 'B. Formulaires & Saisie', name: 'Slider / Range', desc: 'Sélection de valeur simple ou double poignées', status: 'todo' },
-        { id: 'datepicker', cat: 'B. Formulaires & Saisie', name: 'DatePicker / DateRangePicker', desc: 'Sélecteur calendrier accessible au clavier', status: 'todo' },
-        { id: 'dropzone', cat: 'B. Formulaires & Saisie', name: 'FileUpload / Dropzone', desc: 'Glisser-déposer avec barre de progression', status: 'todo' },
-        { id: 'search-input', cat: 'B. Formulaires & Saisie', name: 'SearchInput', desc: 'Avec raccourci clavier et bouton clear', status: 'todo' },
-        // C. Navigation & Structure
-        { id: 'appshell', cat: 'C. Navigation & Structure', name: 'AppShell / Layout', desc: 'Header, Sidebar collapsible, Main Content, Footer', status: 'todo' },
-        { id: 'sidebar-nav', cat: 'C. Navigation & Structure', name: 'Navbar / Sidebar Navigation', desc: 'Barre principale, items actifs, badges et sous-menus', status: 'todo' },
-        { id: 'tabs', cat: 'C. Navigation & Structure', name: 'Navs & Tabs', desc: 'Onglets horizontaux/verticaux (role="tablist")', status: 'todo' },
-        { id: 'breadcrumbs', cat: 'C. Navigation & Structure', name: 'Breadcrumb', desc: 'Fil d’Ariane avec troncature intelligente', status: 'todo' },
-        { id: 'pagination', cat: 'C. Navigation & Structure', name: 'Pagination', desc: 'Navigation de pages et sélecteur de taille', status: 'todo' },
-        { id: 'scrollspy', cat: 'C. Navigation & Structure', name: 'Scrollspy', desc: 'Sommaire mettant en avant la section visible au défilement', status: 'todo' },
-        { id: 'stepper', cat: 'C. Navigation & Structure', name: 'Stepper / Wizard', desc: 'Progression multi-étapes de formulaire', status: 'todo' },
-        { id: 'cmd-palette', cat: 'C. Navigation & Structure', name: 'CommandPalette (Cmd+K)', desc: 'Modale de recherche et d’actions rapides', status: 'todo' },
-        // D. Affichage de données
-        { id: 'card', cat: 'D. Affichage de Données', name: 'Card', desc: 'Header, Body, Footer et variante cliquable', status: 'todo' },
-        { id: 'carousel', cat: 'D. Affichage de Données', name: 'Carousel', desc: 'Diaporama d’images ou cartes avec contrôles et indicateurs', status: 'todo' },
-        { id: 'list-group', cat: 'D. Affichage de Données', name: 'ListGroup', desc: 'Liste structurée d’éléments interactifs avec badges', status: 'todo' },
-        { id: 'datatable', cat: 'D. Affichage de Données', name: 'DataTable', desc: 'Tri, sélection multiple, filtres, états vide/loading', status: 'todo' },
-        { id: 'badge', cat: 'D. Affichage de Données', name: 'Badge / Tag / Chip', desc: 'Pastille de statut sémantique ou filtre supprimable', status: 'todo' },
-        { id: 'avatar', cat: 'D. Affichage de Données', name: 'Avatar & AvatarGroup', desc: 'Image, initiales de fallback et pastille de présence', status: 'todo' },
-        { id: 'accordion', cat: 'D. Affichage de Données', name: 'Accordion / Collapse', desc: 'Panneaux dépliants accessibles', status: 'todo' },
-        { id: 'kv-list', cat: 'D. Affichage de Données', name: 'DescriptionList (Key-Value)', desc: 'Affichage structuré de métadonnées', status: 'todo' },
-        { id: 'codeblock', cat: 'D. Affichage de Données', name: 'CodeBlock', desc: 'Coloration syntaxique et copie en 1 clic', status: 'todo' },
-        { id: 'emptystate', cat: 'D. Affichage de Données', name: 'EmptyState', desc: 'Illustration, explication et CTA de création', status: 'todo' },
-        // E. Feedback & Overlays
-        { id: 'alert', cat: 'E. Feedback & Overlays', name: 'Alert / Callout Banner', desc: 'Bannière contextuelle Info, Success, Warning, Danger', status: 'todo' },
-        { id: 'toast', cat: 'E. Feedback & Overlays', name: 'Toast / Snackbar', desc: 'Notification éphémère empilable (aria-live)', status: 'todo' },
-        { id: 'modal', cat: 'E. Feedback & Overlays', name: 'Modal / Dialog', desc: 'Avec Focus Trap, Backdrop et touche Échap', status: 'todo' },
-        { id: 'drawer', cat: 'E. Feedback & Overlays', name: 'Drawer / Offcanvas', desc: 'Panneau latéral coulissant (navigation ou filtres)', status: 'todo' },
-        { id: 'dropdown', cat: 'E. Feedback & Overlays', name: 'Popover & Dropdown', desc: 'Menu contextuel flottant navigable aux flèches', status: 'todo' },
-        { id: 'tooltip', cat: 'E. Feedback & Overlays', name: 'Tooltip', desc: 'Infobulle au survol et focus clavier', status: 'todo' },
-        { id: 'progress', cat: 'E. Feedback & Overlays', name: 'Progress & Spinner', desc: 'Barre de progression (%) et indicateur de chargement', status: 'todo' },
-        { id: 'skeleton', cat: 'E. Feedback & Overlays', name: 'Placeholder / Skeleton', desc: 'Gabarit de chargement animé évitant le saut de mise en page', status: 'todo' },
-        { id: 'divider', cat: 'E. Feedback & Overlays', name: 'Divider / Separator', desc: 'Séparateur horizontal/vertical avec label', status: 'todo' }
+        { id: 'button', cat: 'A. Actions & Contrôles', name: 'Button', desc: 'BarreSuperieure, BarreRecherche, HudConduite (Ambre, Émeraude, Indigo, Rose)', status: 'done' },
+        { id: 'icon-button', cat: 'A. Actions & Contrôles', name: 'IconButton', desc: 'Boutons icônes SVG, contrôles zoom Plan 2D (+/-/fit), import/export JSON', status: 'done' },
+        { id: 'segmented', cat: 'A. Actions & Contrôles', name: 'ButtonGroup / SegmentedControl', desc: 'Groupes de boutons BarreSuperieure, contrôles Plan 2D (⊞ − +) et HudConduite (◀ ▶ / FREIN GAZ)', status: 'done' },
+        { id: 'close-button', cat: 'A. Actions & Contrôles', name: 'CloseButton', desc: 'Fermeture FicheUrbaine, dropdown typologie et effacement recherche', status: 'done' },
+        // B. Formulaires & Saisie
+        { id: 'text-input', cat: 'B. Formulaires & Saisie', name: 'TextInput', desc: 'Champ de saisie ville/adresse dans BarreRecherche', status: 'done' },
+        { id: 'select', cat: 'B. Formulaires & Saisie', name: 'Select', desc: 'Sélecteur des villes en cache IndexedDB dans FicheUrbaine', status: 'done' },
+        { id: 'search-input', cat: 'B. Formulaires & Saisie', name: 'SearchInput', desc: 'Recherche de rues (PlanCadastral2D) et filtre de typologies (FicheUrbaine)', status: 'done' },
+        // C. Affichage de Données
+        { id: 'card', cat: 'C. Affichage de Données', name: 'Card', desc: 'Panneaux .glass-panel (rounded-2xl) et cartes métriques Bâtiments/Gabarit/DPE (rounded-xl)', status: 'done' },
+        { id: 'badge', cat: 'C. Affichage de Données', name: 'Badge / Tag / Chip', desc: 'Badges typologies (THEMES_TYPOLOGIE), tags matériaux et chips prédéfinis (rounded-full)', status: 'done' },
+        { id: 'emptystate', cat: 'C. Affichage de Données', name: 'EmptyState', desc: 'Messages d’état vide dans recherche de rues et filtre typologies', status: 'done' },
+        // D. Feedback & Overlays
+        { id: 'toast', cat: 'D. Feedback & Overlays', name: 'Toast / Snackbar', desc: 'NotificationToast pilule (rounded-full) centrée en haut de l’écran', status: 'done' },
+        { id: 'modal', cat: 'D. Feedback & Overlays', name: 'Modal / Dialog', desc: 'EcranChargementVille (backdrop-blur-md) lors de la génération complète', status: 'done' },
+        { id: 'dropdown', cat: 'D. Feedback & Overlays', name: 'Popover & Dropdown', desc: 'Listes déroulantes d’autocomplétion des rues et de typologies', status: 'done' },
+        { id: 'progress', cat: 'D. Feedback & Overlays', name: 'Progress & Spinner', desc: 'Barre de progression (%) et animations .ai-loading / animate-ping', status: 'done' },
+        { id: 'divider', cat: 'D. Affichage de Données', name: 'Divider / Separator', desc: 'Séparateur vertical HudConduite (w-px bg-white/15) et bordures border-white/10', status: 'done' }
       ];
 
       return {
         meta: {
-          projectName: 'Mon Design System — HTML Basique',
+          projectName: 'URBANSCAN 3D — Street App',
           version: '1.0.0',
           updatedAt: new Date().toISOString().split('T')[0],
-          owners: 'Équipe Produit — Lead Design & Lead Front-end',
+          owners: 'Équipe Street App — React, Vite, Tailwind CSS & Three.js',
           figmaUrl: 'https://figma.com/@design-system',
           storybookUrl: 'https://ui.votredomaine.com',
-          gitUrl: 'https://github.com/org/design-system'
+          gitUrl: 'https://github.com/org/street-app'
         },
         vision: {
-          problem: 'Partir d’une base HTML brute sans CSS pour construire pas à pas une identité visuelle claire et accessible.',
-          audience: 'Développeurs Front-end, Product Designers et Apprenants CDA',
-          scope: 'Applications Web, Composants UI et Site Marketing',
+          problem: 'Démocratiser la visualisation urbaine 2D/3D sans outils SIG lourds ni serveur Node.js, à partir des données OpenStreetMap.',
+          audience: 'Tout le monde (urbanistes, architectes, étudiants, grand public)',
+          scope: 'Scène 3D Three.js, Plan cadastral 2D SVG, HUD React & Cache IndexedDB',
           principles: [
-            { title: 'Clarté avant la décoration', desc: 'Chaque élément visuel porte une fonction précise. Priorité absolue à la lisibilité et aux contrastes.' },
-            { title: 'Accessible par défaut', desc: 'Conformité WCAG 2.2 AA native : focus clavier visible, rôles ARIA et contrastes vérifiés.' },
-            { title: 'Contrôle total par variables CSS', desc: 'Aucune valeur codée en dur dans les composants : tout passe par vos propres choix de tokens.' }
+            { title: 'HUD Glassmorphism léger', desc: 'Panneaux flottants translucides (.glass-panel) posés sur la scène 3D plein écran sans masquer la maquette.' },
+            { title: 'Code couleur par typologie', desc: 'Chaque catégorie bâtie (THEMES_TYPOLOGIE) partage la même couleur entre façades 3D, plan 2D et badges.' },
+            { title: 'Zéro backend & temps réel', desc: 'Appels directs aux APIs OpenStreetMap (Nominatim, Overpass) et persistance locale dans IndexedDB.' }
           ],
-          tonePersonality: 'Professionnelle, directe, rassurante et pédagogue',
-          toneGrammar: 'Vouvoiement, majuscule uniquement sur le premier mot (Sentence case), verbes à l’infinitif sur les boutons',
-          toneErrorFormat: '[Ce qui s’est passé] + [Pourquoi] + [Comment résoudre le problème immédiatement]'
+          tonePersonality: 'Technique, directe, claire et orientée cartographie',
+          toneGrammar: 'Français clair, intitulés concis, variables et fonctions nommées en français (const / let)',
+          toneErrorFormat: '[Icône ⚠️] + [Description claire du problème] + [Action suggérée]'
         },
         colors: {
-          namingConvention: '--ds-[catégorie]-[propriété]-[variante]-[état] (ex: --ds-bg-surface, --ds-action-primary)',
+          namingConvention: '--ds-[catégorie]-[propriété] & classes Tailwind / .glass-panel / .font-mono-tech',
           primitives: {
-            primary: '#0000EE',
-            secondary: '#551A8B',
-            neutral: '#767676'
+            primary: '#F59E0B',
+            secondary: '#38BDF8',
+            neutral: '#0B1220'
           },
           semantic: {
-            'bg-canvas':      { role: 'Fond général de la page', light: '#FFFFFF', dark: '#121212' },
-            'bg-surface':     { role: 'Cartes, panneaux, conteneurs', light: '#FFFFFF', dark: '#1E1E1E' },
-            'bg-elevated':    { role: 'Modales, popovers, cartes imbriquées', light: '#EFEFEF', dark: '#2A2A2A' },
-            'text-primary':   { role: 'Titres et corps de texte principal', light: '#000000', dark: '#FFFFFF' },
-            'text-secondary': { role: 'Sous-titres, labels et métadonnées', light: '#555555', dark: '#B3B3B3' },
-            'border-subtle':  { role: 'Séparateurs et bordures de cartes', light: '#767676', dark: '#555555' },
-            'border-strong':  { role: 'Focus ring et bordures actives', light: '#000000', dark: '#FFFFFF' },
-            'action-primary': { role: 'Boutons principaux, liens actifs', light: '#0000EE', dark: '#6EA8FE' },
-            'status-success': { role: 'Validation, état actif/stable', light: '#006400', dark: '#4ADE80' },
-            'status-warning': { role: 'Avertissement préventif', light: '#9A6700', dark: '#FBBF24' },
-            'status-danger':  { role: 'Erreur bloquante, action destructive', light: '#CC0000', dark: '#F87171' },
-            'status-info':    { role: 'Aide contextuelle, information', light: '#0000EE', dark: '#6EA8FE' }
+            'bg-canvas':      { role: 'Fond général nocturne de la scène 3D', light: '#F8FAFC', dark: '#0B1220' },
+            'bg-surface':     { role: 'Panneaux HUD .glass-panel', light: '#FFFFFF', dark: '#0C121E' },
+            'bg-elevated':    { role: 'Modales, dropdowns et cartes métriques', light: '#E2E8F0', dark: '#1E293B' },
+            'text-primary':   { role: 'Titres et texte principal', light: '#0F172A', dark: '#F4F4F5' },
+            'text-secondary': { role: 'Labels monospace et métadonnées', light: '#475569', dark: '#A1A1AA' },
+            'border-subtle':  { role: 'Bordures des panneaux (rgba 255,255,255,0.12)', light: '#CBD5E1', dark: '#334155' },
+            'border-strong':  { role: 'Focus ring et sélection active', light: '#D97706', dark: '#FBBF24' },
+            'action-primary': { role: 'Boutons principaux (Cartographier) et cône 3D', light: '#D97706', dark: '#F59E0B' },
+            'status-success': { role: 'Ville entière, cache IndexedDB, arrêts bus', light: '#15803D', dark: '#10B981' },
+            'status-warning': { role: 'Avertissement et gabarit moyen', light: '#B45309', dark: '#FBBF24' },
+            'status-danger':  { role: 'Frein conduite, bouton Stop, hôpitaux', light: '#DC2626', dark: '#F43F5E' },
+            'status-info':    { role: 'Tramway, littoral/mer, voie survolée', light: '#0284C7', dark: '#38BDF8' }
           }
         },
         typography: {
-          fontHeading: "'Times New Roman', Times, serif",
-          fontBody: "'Times New Roman', Times, serif",
-          fontMono: "monospace",
+          fontHeading: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+          fontBody: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+          fontMono: "'JetBrains Mono', monospace",
           importedFonts: [
-            { name: 'Outfit', cat: 'sans', type: 'google' },
             { name: 'Inter', cat: 'sans', type: 'google' },
-            { name: 'Plus Jakarta Sans', cat: 'sans', type: 'google' },
-            { name: 'Space Grotesk', cat: 'display', type: 'google' },
             { name: 'JetBrains Mono', cat: 'mono', type: 'google' }
           ],
           customFonts: [],
-          baseSizePx: 16,
+          baseSizePx: 14,
           scaleRatio: 1.250,
           scale: {
-            'display-lg':  { rem: '2.44', lh: '1.15', weight: '700', usage: 'Hero marketing, titres majeurs' },
-            'heading-xl':  { rem: '1.95', lh: '1.20', weight: '700', usage: 'Titre de page (H1)' },
-            'heading-lg':  { rem: '1.56', lh: '1.25', weight: '600', usage: 'Titre de section (H2)' },
-            'heading-md':  { rem: '1.25', lh: '1.30', weight: '600', usage: 'Titre de carte ou modale (H3)' },
-            'heading-sm':  { rem: '1.05', lh: '1.35', weight: '600', usage: 'Sous-section (H4)' },
-            'body-lg':     { rem: '1.125', lh: '1.60', weight: '400', usage: 'Chapeau introductif' },
-            'body-md':     { rem: '1.00', lh: '1.50', weight: '400', usage: 'Texte standard UI (16px)' },
-            'body-sm':     { rem: '0.875', lh: '1.45', weight: '400', usage: 'Texte secondaire, tableaux (14px)' },
-            'caption':     { rem: '0.75', lh: '1.35', weight: '500', usage: 'Badges, timestamps, notes (12px)' },
-            'code-inline': { rem: '0.85', lh: '1.40', weight: '500', usage: 'Snippets techniques, raccourcis' }
+            'display-lg':  { rem: '1.50', lh: '1.15', weight: '700', usage: 'Compteur vitesse conduite (km/h)' },
+            'heading-xl':  { rem: '1.00', lh: '1.25', weight: '700', usage: 'Titre URBANSCAN 3D' },
+            'heading-lg':  { rem: '0.875', lh: '1.30', weight: '600', usage: 'Titre de fiche urbaine (H2)' },
+            'heading-md':  { rem: '0.75', lh: '1.35', weight: '600', usage: 'Boutons principaux et cartes métriques' },
+            'heading-sm':  { rem: '0.6875', lh: '1.35', weight: '500', usage: 'Chips prédéfinis et listes' },
+            'body-lg':     { rem: '0.875', lh: '1.50', weight: '400', usage: 'Champ de recherche principal' },
+            'body-md':     { rem: '0.75', lh: '1.50', weight: '400', usage: 'Résumé architectural' },
+            'body-sm':     { rem: '0.6875', lh: '1.40', weight: '400', usage: 'Éléments de listes filtrables' },
+            'caption':     { rem: '0.625', lh: '1.30', weight: '500', usage: 'Badges typologies, coordonnées GPS' },
+            'code-inline': { rem: '0.625', lh: '1.30', weight: '600', usage: '.font-mono-tech (JetBrains Mono)' }
           }
         },
         layout: {
           spaceUnitPx: 4,
-          radiusSm: 0,
-          radiusMd: 0,
-          radiusLg: 0,
-          shadowXs: 'none',
-          shadowSm: 'none',
-          shadowMd: 'none',
-          shadowLg: 'none',
-          iconLibrary: 'Lucide Icons (SVG 24x24)',
-          iconStroke: '1.75px, caps & joins round'
+          radiusSm: 8,
+          radiusMd: 12,
+          radiusLg: 16,
+          shadowXs: '0 4px 12px rgba(0, 0, 0, 0.35)',
+          shadowSm: '0 10px 25px -5px rgba(0, 0, 0, 0.5)',
+          shadowMd: '0 18px 45px -10px rgba(0, 0, 0, 0.72)',
+          shadowLg: '0 25px 50px -12px rgba(0, 0, 0, 0.85)',
+          iconLibrary: 'SVG inline + Emojis sémantiques typologies',
+          iconStroke: '2px, caps & joins round'
         },
         motion: {
-          durationInstant: '0ms',
-          durationFast: '0ms',
-          durationNormal: '0ms',
-          durationSlow: '0ms',
-          easeStandard: 'linear',
-          reducedMotionPolicy: 'Désactivation des translations et animations > 100ms si prefers-reduced-motion: reduce'
+          durationInstant: '100ms',
+          durationFast: '150ms',
+          durationNormal: '300ms',
+          durationSlow: '1500ms',
+          easeStandard: 'cubic-bezier(0.4, 0, 0.2, 1)',
+          reducedMotionPolicy: 'Désactivation des animations si prefers-reduced-motion: reduce'
         },
         components: defaultComponents,
         componentSpecs: buildDefaultComponentSpecs(defaultComponents),
         patterns: {
-          auth: 'Validation en temps réel au blur, indicateur de robustesse du mot de passe, support Passkeys / SSO.',
-          forms: 'Labels toujours visibles au-dessus du champ, validation inline non destructive, sauvegarde automatique des brouillons.',
-          destruction: 'Modale de confirmation explicite avec bouton Danger + saisie du nom de la ressource pour les suppressions irréversibles.',
-          errors: 'États vides illustrés avec CTA direct, pages 404/500 avec bouton de retour rapide et identifiant de corrélation.'
+          auth: 'Aucun système d’authentification (application ouverte sans backend).',
+          forms: 'Recherche directe à la soumission ou via touches Entrée/Échap et boutons d’effacement rapide.',
+          destruction: 'Bouton Stop rouge sur la génération intégrale de ville avec sauvegarde partielle automatique.',
+          errors: 'Notifications toast non bloquantes + repli automatique sur 3 APIs de géocodage et 3 miroirs Overpass.'
         },
         a11y: {
-          targetLevel: 'WCAG 2.2 Niveau AA (RGAA 4.1)',
-          touchTarget: '44x44px minimum sur mobile, 24x24px minimum sur desktop (WCAG 2.2 SC 2.5.8)'
+          targetLevel: 'WCAG 2.2 Niveau AA',
+          touchTarget: '48x48px sur les contrôles tactiles du mode conduite, focus visible sur les champs'
         },
         tech: {
-          framework: 'React 19 + TypeScript 5 (ou Vue 3 / Web Components)',
-          styling: 'Variables CSS natives + Tailwind CSS',
-          headless: 'Radix UI / React Aria / Ark UI',
-          pipeline: 'W3C Design Tokens JSON → Style Dictionary → CSS & Tailwind',
-          testing: 'Storybook 8 + axe-core A11y + Playwright Visual Regression',
-          governance: 'Versioning SemVer strict, revue Design + Dev obligatoire par Pull Request'
+          framework: 'React 19 + Vite 8 + Three.js',
+          styling: 'Tailwind CSS v4 (@tailwindcss/vite) + glassmorphism CSS',
+          headless: 'Hooks React natifs (useCacheVilles) + SVG déclaratif',
+          pipeline: 'Design Tokens JSON (docs/design-system/design-tokens.json)',
+          testing: 'ESLint 9 (flat config) + Vite build',
+          governance: 'Conventions AGENTS.md (français clair, const/let, sans serveur Node.js)'
         }
       };
     }

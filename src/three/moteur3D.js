@@ -707,5 +707,197 @@ export function ajouterBlocQuartierAScene(quartier, moteur, etatUrbain, routesEt
     groupeVille.add(couronne);
   });
 
+  // 8. Montagnes, sommets et crêtes rocheuses
+  const matRoche = new THREE.MeshStandardMaterial({ color: '#57534e', roughness: 0.92, flatShading: true });
+  const matNeige = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.65, flatShading: true });
+
+  (quartier.mountains || []).forEach(m => {
+    const hauteur = m.ele > 0 ? Math.max(14, Math.min(52, m.ele / 45)) : 20;
+    const rayon = hauteur * 0.85;
+
+    const pic = new THREE.Mesh(new THREE.ConeGeometry(rayon, hauteur, 7), matRoche);
+    pic.position.set(m.x, hauteur / 2, m.z);
+    pic.castShadow = true;
+    pic.receiveShadow = true;
+    groupeVille.add(pic);
+
+    if (m.ele >= 1500 || m.kind === 'peak') {
+      const calotte = new THREE.Mesh(new THREE.ConeGeometry(rayon * 0.36, hauteur * 0.36, 7), matNeige);
+      calotte.position.set(m.x, hauteur * 0.82, m.z);
+      groupeVille.add(calotte);
+    }
+
+    const lblMont = creerEtiquetteSprite(
+      `⛰️ ${m.name}`,
+      m.ele > 0 ? `ALTITUDE ${Math.round(m.ele)} M` : 'RELIEF / SOMMET',
+      'poi',
+      null,
+      null,
+      visibles
+    );
+    lblMont.position.set(m.x, hauteur + 2.4, m.z);
+    groupeVille.add(lblMont);
+    etatUrbain.labelSprites.push(lblMont);
+  });
+
+  (quartier.ridges || []).forEach(ridge => {
+    const pts = ridge.pts || [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x1, z1] = pts[i];
+      const [x2, z2] = pts[i + 1];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 0.4) continue;
+      const bloc = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.5, len), matRoche);
+      bloc.position.set((x1 + x2) / 2, 2.25, (z1 + z2) / 2);
+      bloc.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+      bloc.castShadow = true;
+      groupeVille.add(bloc);
+    }
+  });
+
+  // 9. Tunnels routiers et ferroviaires
+  const matVouteTunnel = new THREE.MeshStandardMaterial({
+    color: '#1e1b4b',
+    emissive: '#4c1d95',
+    emissiveIntensity: 0.25,
+    transparent: true,
+    opacity: 0.65,
+    roughness: 0.5
+  });
+  const matPortailTunnel = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.8 });
+
+  (quartier.tunnels || []).forEach(tunnel => {
+    const pts = tunnel.pts || [];
+    if (pts.length < 2) return;
+    const larg = (tunnel.width || 3.2) + 0.8;
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x1, z1] = pts[i];
+      const [x2, z2] = pts[i + 1];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 0.3) continue;
+      const angle = Math.atan2(x2 - x1, z2 - z1);
+
+      const voute = new THREE.Mesh(new THREE.BoxGeometry(larg, 1.8, len + 0.2), matVouteTunnel);
+      voute.position.set((x1 + x2) / 2, 0.95, (z1 + z2) / 2);
+      voute.rotation.y = angle;
+      groupeVille.add(voute);
+    }
+
+    // Portails aux deux extrémités du tunnel
+    [0, pts.length - 1].forEach(idxExt => {
+      const [px, pz] = pts[idxExt];
+      const [nx, nz] = idxExt === 0 ? pts[1] : pts[pts.length - 2];
+      const angle = Math.atan2(nx - px, nz - pz);
+      const portail = new THREE.Mesh(new THREE.BoxGeometry(larg + 0.7, 2.3, 0.6), matPortailTunnel);
+      portail.position.set(px, 1.15, pz);
+      portail.rotation.y = angle;
+      portail.castShadow = true;
+      groupeVille.add(portail);
+    });
+
+    const mil = pts[Math.floor(pts.length / 2)];
+    const lblTunnel = creerEtiquetteSprite(
+      `🚇 ${tunnel.name || 'Tunnel'}`,
+      tunnel.kind === 'rail' ? 'TUNNEL FERROVIAIRE' : 'TUNNEL ROUTIER',
+      'terminus',
+      null,
+      null,
+      visibles
+    );
+    lblTunnel.position.set(mil[0], 3.1, mil[1]);
+    groupeVille.add(lblTunnel);
+    etatUrbain.labelSprites.push(lblTunnel);
+  });
+
+  // 10. Gares ferroviaires
+  const matQuaiGare = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.75 });
+  const matHallGare = new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.4, metalness: 0.25 });
+  const matVerriereGare = new THREE.MeshStandardMaterial({ color: '#fb923c', transparent: true, opacity: 0.45, roughness: 0.2 });
+
+  (quartier.trainStations || []).forEach(gare => {
+    const groupeGare = new THREE.Group();
+    groupeGare.position.set(gare.x, 0, gare.z);
+
+    const quai = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.25, 2.4), matQuaiGare);
+    quai.position.y = 0.125;
+    quai.receiveShadow = true;
+    groupeGare.add(quai);
+
+    const hall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.1, 1.8), matHallGare);
+    hall.position.y = 1.25;
+    hall.castShadow = true;
+    groupeGare.add(hall);
+
+    const verriere = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 2.2), matVerriereGare);
+    verriere.position.y = 2.42;
+    groupeGare.add(verriere);
+
+    groupeVille.add(groupeGare);
+
+    const lblGare = creerEtiquetteSprite(`🚉 ${gare.name}`, 'GARE FERROVIAIRE', 'poi', 'fuel', null, visibles);
+    lblGare.position.set(gare.x, 4.2, gare.z);
+    groupeVille.add(lblGare);
+    etatUrbain.labelSprites.push(lblGare);
+  });
+
+  // 11. Pistes et aéroports
+  const matPiste = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.85 });
+  const matMarquagePiste = new THREE.MeshBasicMaterial({ color: '#f8fafc' });
+
+  (quartier.runways || []).forEach(piste => {
+    const pts = piste.pts || [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x1, z1] = pts[i];
+      const [x2, z2] = pts[i + 1];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 0.5) continue;
+      const angle = Math.atan2(x2 - x1, z2 - z1);
+      const mx = (x1 + x2) / 2;
+      const mz = (z1 + z2) / 2;
+
+      const bande = new THREE.Mesh(new THREE.BoxGeometry(piste.width || 5.5, 0.06, len), matPiste);
+      bande.position.set(mx, 0.03, mz);
+      bande.rotation.y = angle;
+      bande.receiveShadow = true;
+      groupeVille.add(bande);
+
+      const axe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.075, len * 0.72), matMarquagePiste);
+      axe.position.set(mx, 0.04, mz);
+      axe.rotation.y = angle;
+      groupeVille.add(axe);
+    }
+  });
+
+  const matAerogare = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.35, metalness: 0.2 });
+  const matTour = new THREE.MeshStandardMaterial({ color: '#06b6d4', emissive: '#0891b2', emissiveIntensity: 0.35, roughness: 0.25 });
+
+  (quartier.airports || []).forEach(aero => {
+    const groupeAero = new THREE.Group();
+    groupeAero.position.set(aero.x, 0, aero.z);
+
+    const terminal = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.8, 2.8), matAerogare);
+    terminal.position.y = 0.9;
+    terminal.castShadow = true;
+    groupeAero.add(terminal);
+
+    const tour = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.4, 4.8, 12), matAerogare);
+    tour.position.set(1.6, 2.4, 0);
+    tour.castShadow = true;
+    groupeAero.add(tour);
+
+    const vigie = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.65, 0.8, 12), matTour);
+    vigie.position.set(1.6, 4.9, 0);
+    groupeAero.add(vigie);
+
+    groupeVille.add(groupeAero);
+
+    const titreAero = aero.iata ? `✈️ ${aero.name} (${aero.iata})` : `✈️ ${aero.name}`;
+    const lblAero = creerEtiquetteSprite(titreAero, 'AÉROPORT / AÉRODROME', 'tram', null, null, visibles);
+    lblAero.position.set(aero.x, 6.8, aero.z);
+    groupeVille.add(lblAero);
+    etatUrbain.labelSprites.push(lblAero);
+  });
+
   mettreAJourMarqueurPosition(groupeVille, etatUrbain);
 }

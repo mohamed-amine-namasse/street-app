@@ -3,33 +3,38 @@ export function BarreSuperieure({
   libelleProjet,
   modeNavigation,
   conduiteActive,
+  planVisible,
+  ficheVisible,
   onLocaliser,
   onBasculerNavigation,
   onBasculerReperes,
   onRecentrer,
   onEtendreVille,
   onBasculerConduite,
+  onBasculerPlan,
   onBasculerFiche
 }) {
   return (
-    <header className="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-      <div className="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 pointer-events-auto">
-        <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
-        <div>
-          <h1 className="text-xs sm:text-sm font-semibold tracking-wider uppercase text-white leading-none">
-            URBANSCAN <span className="text-amber-400 font-mono-tech">3D</span>
-          </h1>
-          <p className="text-[10px] font-mono-tech text-zinc-400 tracking-tight truncate max-w-[190px] sm:max-w-[270px] mt-0.5">
-            {libelleProjet}
-          </p>
+    <header className="fixed top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 z-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2 pointer-events-none">
+      <div className="glass-panel rounded-2xl px-3 sm:px-3.5 py-2 flex items-center justify-between gap-2.5 pointer-events-auto">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+          <div className="min-w-0">
+            <h1 className="text-xs sm:text-sm font-semibold tracking-wider uppercase text-white leading-none">
+              URBANSCAN <span className="text-amber-400 font-mono-tech">3D</span>
+            </h1>
+            <p className="text-[10px] font-mono-tech text-zinc-400 tracking-tight truncate max-w-[210px] sm:max-w-[270px] mt-0.5">
+              {libelleProjet}
+            </p>
+          </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap pointer-events-auto">
         <button
           type="button"
           onClick={onLocaliser}
-          className="glass-panel bg-blue-500/20 hover:bg-blue-500/30 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-blue-200 border border-blue-400/40 flex items-center gap-1.5"
+          className="shrink-0 glass-panel bg-blue-500/20 hover:bg-blue-500/30 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-blue-200 border border-blue-400/40 flex items-center gap-1.5"
           title="Me localiser sur la carte 3D"
         >
           <svg className="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -46,7 +51,7 @@ export function BarreSuperieure({
         <button
           type="button"
           onClick={onBasculerNavigation}
-          className="glass-panel hover:bg-white/10 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-amber-300 border border-amber-400/30 flex items-center gap-1.5"
+          className="shrink-0 glass-panel hover:bg-white/10 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-amber-300 border border-amber-400/30 flex items-center gap-1.5"
           title="Clic gauche: Glisser librement | Clic droit: Pivoter 3D"
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -63,7 +68,7 @@ export function BarreSuperieure({
         <button
           type="button"
           onClick={onBasculerReperes}
-          className="glass-panel bg-amber-500/20 hover:bg-amber-500/30 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-amber-200 border border-amber-400/40 flex items-center gap-1.5"
+          className="shrink-0 glass-panel bg-amber-500/20 hover:bg-amber-500/30 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-amber-200 border border-amber-400/40 flex items-center gap-1.5"
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
@@ -80,7 +85,7 @@ export function BarreSuperieure({
         <button
           type="button"
           onClick={onRecentrer}
-          className="glass-panel hover:bg-white/10 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-zinc-200"
+          className="shrink-0 glass-panel hover:bg-white/10 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-zinc-200"
         >
           Recentrer
         </button>
@@ -88,7 +93,7 @@ export function BarreSuperieure({
         <button
           type="button"
           onClick={onEtendreVille}
-          className="glass-panel bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-emerald-200 border border-emerald-400/40 flex items-center gap-1.5"
+          className="shrink-0 glass-panel bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-emerald-200 border border-emerald-400/40 flex items-center gap-1.5"
           title="Générer automatiquement toute la ville alentour"
         >
           <svg className="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -105,7 +110,7 @@ export function BarreSuperieure({
         <button
           type="button"
           onClick={onBasculerConduite}
-          className={`glass-panel bg-indigo-500/25 hover:bg-indigo-500/35 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-indigo-200 border border-indigo-400/40 flex items-center gap-1.5 ${
+          className={`shrink-0 glass-panel bg-indigo-500/25 hover:bg-indigo-500/35 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-indigo-200 border border-indigo-400/40 flex items-center gap-1.5 ${
             conduiteActive ? 'ring-2 ring-amber-400' : ''
           }`}
           title="Conduire sur les routes générées (ZQSD / Flèches)"
@@ -116,8 +121,20 @@ export function BarreSuperieure({
 
         <button
           type="button"
+          onClick={onBasculerPlan}
+          className={`sm:hidden shrink-0 glass-panel hover:bg-white/10 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-amber-200 border border-amber-400/30 ${
+            planVisible ? 'ring-1 ring-amber-400' : ''
+          }`}
+        >
+          Plan 2D
+        </button>
+
+        <button
+          type="button"
           onClick={onBasculerFiche}
-          className="glass-panel hover:bg-white/10 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-zinc-200"
+          className={`shrink-0 glass-panel hover:bg-white/10 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-zinc-200 ${
+            ficheVisible ? 'ring-1 ring-white/40 sm:ring-0' : ''
+          }`}
         >
           Fiche
         </button>

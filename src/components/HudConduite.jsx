@@ -13,7 +13,7 @@ export function HudConduite({ visible, vitesseKmh, onQuitter, onToucheConduite }
   };
 
   return (
-    <div className="fixed bottom-24 left-3 right-3 z-30 flex flex-col items-center gap-2.5 pointer-events-none">
+    <div className="fixed bottom-40 sm:bottom-28 left-3 right-3 z-30 flex flex-col items-center gap-2.5 pointer-events-none">
       <div className="glass-panel rounded-2xl px-4 py-2 flex items-center gap-4 border border-indigo-400/45 pointer-events-auto">
         <div className="flex items-baseline gap-1">
           <span className="text-xl font-bold font-mono-tech text-amber-300">{vitesseKmh}</span>

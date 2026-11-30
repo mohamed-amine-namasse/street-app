@@ -131,7 +131,13 @@ export function normaliserQuartierCache(enreg) {
 
   d.tramStops = (d.tramStops || []).filter(s => typeof s.x === 'number' && typeof s.z === 'number');
   d.busStops = (d.busStops || []).filter(s => typeof s.x === 'number' && typeof s.z === 'number');
+  d.trainStations = (d.trainStations || []).filter(s => typeof s.x === 'number' && typeof s.z === 'number');
+  d.airports = (d.airports || []).filter(a => typeof a.x === 'number' && typeof a.z === 'number');
+  d.runways = Array.isArray(d.runways) ? d.runways : [];
   d.trees = Array.isArray(d.trees) ? d.trees : [];
+  d.mountains = Array.isArray(d.mountains) ? d.mountains : [];
+  d.ridges = Array.isArray(d.ridges) ? d.ridges : [];
+  d.tunnels = Array.isArray(d.tunnels) ? d.tunnels : [];
   d.waterPolygons = Array.isArray(d.waterPolygons) ? d.waterPolygons : [];
   d.coastlines = Array.isArray(d.coastlines) ? d.coastlines : [];
   d.communePolygons = Array.isArray(d.communePolygons) ? d.communePolygons : [];
@@ -216,7 +222,13 @@ export async function sauvegarderVilleIndexedDB(cleStockage, donnees) {
         tramTracks: donnees.district.tramTracks || [],
         tramStops: donnees.district.tramStops || [],
         busStops: donnees.district.busStops || [],
+        trainStations: donnees.district.trainStations || [],
+        airports: donnees.district.airports || [],
+        runways: donnees.district.runways || [],
         trees: (donnees.district.trees || []).slice(0, 250),
+        mountains: donnees.district.mountains || [],
+        ridges: donnees.district.ridges || [],
+        tunnels: donnees.district.tunnels || [],
         waterPolygons: donnees.district.waterPolygons || [],
         coastlines: donnees.district.coastlines || [],
         communePolygons: donnees.district.communePolygons || [],
@@ -488,7 +500,22 @@ export function reprojeterVilleSauvegardee(villeSauvee, origineActuelle, idsOsmC
         const [nx, nz] = mapPt([s.x, s.z]);
         return { ...s, x: nx, z: nz };
       }),
+      trainStations: (src.trainStations || []).map(g => {
+        const [nx, nz] = mapPt([g.x, g.z]);
+        return { ...g, x: nx, z: nz };
+      }),
+      airports: (src.airports || []).map(a => {
+        const [nx, nz] = mapPt([a.x, a.z]);
+        return { ...a, x: nx, z: nz };
+      }),
+      runways: (src.runways || []).map(p => ({ ...p, pts: mapPts(p.pts) })),
       trees: mapPts(src.trees || []),
+      mountains: (src.mountains || []).map(m => {
+        const [nx, nz] = mapPt([m.x, m.z]);
+        return { ...m, x: nx, z: nz };
+      }),
+      ridges: (src.ridges || []).map(r => ({ ...r, pts: mapPts(r.pts) })),
+      tunnels: (src.tunnels || []).map(t => ({ ...t, pts: mapPts(t.pts) })),
       waterPolygons: (src.waterPolygons || []).map(p => ({ ...p, pts: mapPts(p.pts) })),
       coastlines: (src.coastlines || []).map(mapPts),
       communePolygons: (src.communePolygons || []).map(p => ({ ...p, pts: mapPts(p.pts) }))
