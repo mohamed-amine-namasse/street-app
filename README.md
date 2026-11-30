@@ -67,3 +67,6 @@ La fonction `analyserQuartierAvecGemini` peut interroger l'API Gemini (`gemini-2
 Pour éviter de re-télécharger les mêmes secteurs via Overpass, les villes scannées sont stockées localement dans le navigateur via **IndexedDB** (`urbanscan3d_cities_idb`, géré dans [`src/services/cacheVille.js`](src/services/cacheVille.js) et [`src/hooks/useCacheVilles.js`](src/hooks/useCacheVilles.js)) :
 - **Export / Import JSON** : utilisez les boutons **⬇** et **⬆** dans la fiche urbaine pour exporter vos villes ou en importer sur un autre port.
 - **Préchargement statique** : placez un fichier `public/villes-locales.json` dans le projet pour qu'il soit importé automatiquement dans IndexedDB au démarrage.
+
+## lien vers le kanban:
+ `https://github.com/users/mohamed-amine-namasse/projects/18`
