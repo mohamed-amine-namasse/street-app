@@ -672,19 +672,20 @@ export function ajouterBlocQuartierAScene(quartier, moteur, etatUrbain, routesEt
     const matMur = new THREE.MeshStandardMaterial({ map: texturesFacades[cleTheme] || texturesFacades.res_0, roughness: 0.65, metalness: 0.08 });
     const matToit = new THREE.MeshStandardMaterial({ color: theme.roof, roughness: 0.55, metalness: 0.25 });
 
+    let cx = 0;
+    let cz = 0;
+    b.footprint.forEach(([px, pz]) => { cx += px; cz += pz; });
+    cx /= b.footprint.length;
+    cz /= b.footprint.length;
+
     const mesh = new THREE.Mesh(geoExtrude, [matToit, matMur]);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.userData = { baseThemeKey: cleTheme, baseRoofColor: theme.roof };
+    mesh.userData = { baseThemeKey: cleTheme, baseRoofColor: theme.roof, cx, cz };
     groupeVille.add(mesh);
     etatUrbain.buildingMeshes.push(mesh);
 
     if (b.label) {
-      let cx = 0;
-      let cz = 0;
-      b.footprint.forEach(([px, pz]) => { cx += px; cz += pz; });
-      cx /= b.footprint.length;
-      cz /= b.footprint.length;
       const nbLignes = b.label.split('\n').length;
       const lbl = creerEtiquetteSprite(b.label, b.subLabel || '', b.isPoi ? 'poi' : 'building', cleTheme, b.themeKeys, visibles);
       lbl.position.set(cx, (b.height || 12.4) + 1.85 + (nbLignes > 1 ? 0.35 : 0), cz);
@@ -900,4 +901,26 @@ export function ajouterBlocQuartierAScene(quartier, moteur, etatUrbain, routesEt
   });
 
   mettreAJourMarqueurPosition(groupeVille, etatUrbain);
+}
+
+// Masque les bâtiments et étiquettes très éloignés pour maintenir 60 FPS sur de grandes villes
+export function appliquerCullingDistance(etatUrbain, cibleX, cibleZ) {
+  const rayonBatiments = 260;
+  const rayonEtiquettes = 115;
+  const meshes = etatUrbain.buildingMeshes || [];
+  for (let i = 0; i < meshes.length; i++) {
+    const m = meshes[i];
+    const { cx, cz } = m.userData || {};
+    if (typeof cx === 'number' && typeof cz === 'number') {
+      m.visible = Math.hypot(cx - cibleX, cz - cibleZ) <= rayonBatiments;
+    }
+  }
+
+  const sprites = etatUrbain.labelSprites || [];
+  for (let i = 0; i < sprites.length; i++) {
+    const s = sprites[i];
+    s.visible =
+      Boolean(etatUrbain.labelsVisible) &&
+      Math.hypot(s.position.x - cibleX, s.position.z - cibleZ) <= rayonEtiquettes;
+  }
 }

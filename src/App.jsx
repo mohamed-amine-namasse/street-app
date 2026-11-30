@@ -37,6 +37,7 @@ import {
 } from './three/conduite3D.js';
 import {
   ajouterBlocQuartierAScene,
+  appliquerCullingDistance,
   initialiserScene3D,
   mettreAJourMarqueurPosition,
   viderVille3D
@@ -258,6 +259,7 @@ export default function App() {
       }
 
       ajouterBlocQuartierAScene(nouveauBloc, moteurRef.current, etat, routesEtiqueteesRef.current);
+      appliquerCullingDistance(etat, cibleRef.current.x, cibleRef.current.z);
       setQuartierCourant({ ...fusionne });
       synchroniserVue2D();
     },
@@ -363,6 +365,7 @@ export default function App() {
           cible.z + sph.radius * sinPhi * Math.cos(sph.theta)
         );
         camera.lookAt(cible);
+        appliquerCullingDistance(etatUrbainRef.current, cible.x, cible.z);
       }
 
       synchroniserVue2D();
@@ -414,7 +417,7 @@ export default function App() {
             if (jeton !== etat.cityGenToken || !etat.isGeneratingWholeCity) break;
             nouveauBloc = await recupererQuartierOSM(geoSecteur.lat, geoSecteur.lon, etat.activeStreetName, etat.originGeo, 240, bbox, etat);
             if (nouveauBloc) break;
-            await new Promise(r => setTimeout(r, 700));
+            await new Promise(r => setTimeout(r, 1000));
           }
 
           if (jeton !== etat.cityGenToken || !etat.isGeneratingWholeCity) break;
@@ -436,7 +439,7 @@ export default function App() {
             detail: `Quartier ${termines} / ${total}`,
             nbBatiments: etat.lastDistrict?.buildings.length || 0
           }));
-          await new Promise(r => setTimeout(r, 250));
+          await new Promise(r => setTimeout(r, 550));
         }
 
         if (jeton === etat.cityGenToken && etat.isGeneratingWholeCity) {
@@ -981,7 +984,7 @@ export default function App() {
         onBasculerReperes={() => {
           const etat = etatUrbainRef.current;
           etat.labelsVisible = !etat.labelsVisible;
-          etat.labelSprites.forEach(s => { s.visible = etat.labelsVisible; });
+          appliquerCullingDistance(etat, cibleRef.current.x, cibleRef.current.z);
           afficherToast(etat.labelsVisible ? 'Repères cartographiques affichés' : 'Repères masqués');
         }}
         onRecentrer={() => {

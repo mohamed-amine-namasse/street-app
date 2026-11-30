@@ -29,8 +29,8 @@ export async function recupererLimitesVille(nomVille, latSecours, lonSecours) {
       if (Array.isArray(arr) && arr.length > 0 && Array.isArray(arr[0].boundingbox) && arr[0].boundingbox.length === 4) {
         const [s, n, w, e] = arr[0].boundingbox.map(Number);
         if (![s, n, w, e].some(isNaN)) {
-          const maxDemiLat = 0.022;
-          const maxDemiLon = 0.03;
+          const maxDemiLat = 0.045;
+          const maxDemiLon = 0.06;
           const cLat = (s + n) / 2;
           const cLon = (w + e) / 2;
           return [
@@ -155,7 +155,7 @@ export async function requeteOverpassRapide(requete) {
 
   const appels = SERVEURS_OVERPASS.map((url, idx) => {
     const ctrl = controleurs[idx];
-    const minuteur = setTimeout(() => ctrl.abort(), 11000);
+    const minuteur = setTimeout(() => ctrl.abort(), 20000);
     return fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
@@ -206,7 +206,7 @@ export async function recupererQuartierOSM(
     filtreZone = `(${s.toFixed(6)},${w.toFixed(6)},${n.toFixed(6)},${e.toFixed(6)})`;
   }
 
-  const requete = `[out:json][timeout:14];(
+  const requete = `[out:json][timeout:22];(
     way["building"]${filtreZone};
     way["highway"~"^(trunk|primary|secondary|tertiary|residential|unclassified|pedestrian)$"]${filtreZone};
     way["tunnel"]["tunnel"!="no"]${filtreZone};
@@ -705,10 +705,10 @@ export function construireSecteursVilleDepuisBbox(villeBbox, origineGeo, anneauM
     const [sLat, wLon, nLat, eLon] = villeBbox;
     const [minX, maxZ] = projeterGeoVersLocal(sLat, wLon, origineGeo);
     const [maxX, minZ] = projeterGeoVersLocal(nLat, eLon, origineGeo);
-    const xDebut = Math.max(-780, Math.min(minX, maxX));
-    const xFin = Math.min(780, Math.max(minX, maxX));
-    const zDebut = Math.max(-780, Math.min(minZ, maxZ));
-    const zFin = Math.min(780, Math.max(minZ, maxZ));
+    const xDebut = Math.max(-1600, Math.min(minX, maxX));
+    const xFin = Math.min(1600, Math.max(minX, maxX));
+    const zDebut = Math.max(-1600, Math.min(minZ, maxZ));
+    const zFin = Math.min(1600, Math.max(minZ, maxZ));
 
     for (let x = xDebut; x <= xFin + pas * 0.4; x += pas) {
       for (let z = zDebut; z <= zFin + pas * 0.4; z += pas) {
@@ -729,7 +729,7 @@ export function construireSecteursVilleDepuisBbox(villeBbox, origineGeo, anneauM
     }
   }
 
-  return secteurs.sort((a, b) => a.dist - b.dist).slice(0, 49);
+  return secteurs.sort((a, b) => a.dist - b.dist).slice(0, 121);
 }
 
 // Calcule la boîte englobante GPS d'un secteur local
