@@ -1,0 +1,649 @@
+import {
+  classerTypologieBatiment,
+  estPointProcheOuDansPolygone,
+  obtenirCleBadgeCanonique,
+  synchroniserStatsTypologieQuartier
+} from '../constants/typologies.js';
+import {
+  assemblerSegmentsEnAnneaux,
+  batimentChevaucheTram,
+  deprojeterLocalVersGeo,
+  projeterGeoVersLocal
+} from '../utils/geometrieGeo.js';
+
+const SERVEURS_OVERPASS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+];
+
+export const cacheBlocsOsm = new Map();
+
+// Récupère l'emprise géographique d'une ville via Nominatim
+export async function recupererLimitesVille(nomVille, latSecours, lonSecours) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(nomVille)}`;
+    const res = await fetch(url, { headers: { 'Accept-Language': 'fr' } });
+    if (res.ok) {
+      const arr = await res.json();
+      if (Array.isArray(arr) && arr.length > 0 && Array.isArray(arr[0].boundingbox) && arr[0].boundingbox.length === 4) {
+        const [s, n, w, e] = arr[0].boundingbox.map(Number);
+        if (![s, n, w, e].some(isNaN)) {
+          const maxDemiLat = 0.022;
+          const maxDemiLon = 0.03;
+          const cLat = (s + n) / 2;
+          const cLon = (w + e) / 2;
+          return [
+            Math.max(s, cLat - maxDemiLat),
+            Math.max(w, cLon - maxDemiLon),
+            Math.min(n, cLat + maxDemiLat),
+            Math.min(e, cLon + maxDemiLon)
+          ];
+        }
+      }
+    }
+  } catch {
+    /* repli sur la boîte englobante par défaut */
+  }
+
+  return [latSecours - 0.014, lonSecours - 0.019, latSecours + 0.014, lonSecours + 0.019];
+}
+
+// Géocode une adresse ou une ville (Nominatim -> Photon -> API Adresse)
+export async function geocoderAdresse(requete) {
+  try {
+    const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&q=${encodeURIComponent(requete)}`;
+    const nomRes = await fetch(nomUrl, { headers: { 'Accept-Language': 'fr' } });
+    if (nomRes.ok) {
+      const arr = await nomRes.json();
+      if (Array.isArray(arr) && arr.length > 0) {
+        const item = arr[0];
+        const addr = item.address || {};
+        const city = addr.city || addr.town || addr.village || addr.municipality || addr.state || item.name || requete;
+        const street = addr.road || addr.pedestrian || addr.square || item.name || requete;
+        const country = addr.country || '';
+        const shortLabel =
+          street && street !== city
+            ? `${street}, ${city}${country && country !== 'France' ? ` (${country})` : ''}`
+            : `${city}${country && country !== 'France' ? `, ${country}` : ''}`;
+        return {
+          lat: parseFloat(item.lat),
+          lon: parseFloat(item.lon),
+          label: shortLabel || item.display_name || requete,
+          street,
+          city,
+          country,
+          postcode: addr.postcode || ''
+        };
+      }
+    }
+  } catch {
+    /* repli sur la boîte englobante par défaut */
+  }
+
+  try {
+    const phRes = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(requete)}&limit=1`);
+    if (phRes.ok) {
+      const phData = await phRes.json();
+      if (phData.features && phData.features.length > 0) {
+        const feat = phData.features[0];
+        const [lon, lat] = feat.geometry.coordinates;
+        const p = feat.properties || {};
+        const city = p.city || p.town || p.village || p.name || requete;
+        const street = p.street || p.name || requete;
+        const country = p.country || '';
+        return {
+          lat,
+          lon,
+          label: street !== city ? `${street}, ${city}` : `${city}${country ? `, ${country}` : ''}`,
+          street,
+          city,
+          country,
+          postcode: p.postcode || ''
+        };
+      }
+    }
+  } catch {
+    /* repli sur la boîte englobante par défaut */
+  }
+
+  try {
+    const res = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(requete)}&limit=1`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data.features || data.features.length === 0) return null;
+    const feat = data.features[0];
+    const [lon, lat] = feat.geometry.coordinates;
+    return {
+      lat,
+      lon,
+      label: feat.properties.label || requete,
+      street: feat.properties.street || feat.properties.name || requete,
+      city: feat.properties.city || feat.properties.name || requete,
+      country: 'France',
+      postcode: feat.properties.postcode || ''
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Géocodage inverse d'un couple (lat, lon) via Nominatim
+export async function geocoderInverseCoords(lat, lon) {
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`, {
+      headers: { 'Accept-Language': 'fr' }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const addr = data.address || {};
+      const city = addr.city || addr.town || addr.village || addr.municipality || '';
+      const street = addr.road || addr.pedestrian || data.name || '';
+      const label = [street, city, addr.country].filter(Boolean).join(', ') || data.display_name;
+      if (label) return { lat, lon, label, street, city };
+    }
+  } catch {
+    /* repli sur la boîte englobante par défaut */
+  }
+  return { lat, lon, label: `Position (${lat.toFixed(4)}, ${lon.toFixed(4)})`, street: '', city: '' };
+}
+
+// Interroge plusieurs miroirs Overpass en parallèle et garde la première réponse
+export async function requeteOverpassRapide(requete) {
+  const body = 'data=' + encodeURIComponent(requete);
+  const controleurs = SERVEURS_OVERPASS.map(() => new AbortController());
+
+  const appels = SERVEURS_OVERPASS.map((url, idx) => {
+    const ctrl = controleurs[idx];
+    const minuteur = setTimeout(() => ctrl.abort(), 11000);
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body,
+      signal: ctrl.signal
+    })
+      .then(async res => {
+        clearTimeout(minuteur);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const json = await res.json();
+        controleurs.forEach((c, i) => {
+          if (i !== idx) c.abort();
+        });
+        return json;
+      })
+      .catch(err => {
+        clearTimeout(minuteur);
+        throw err;
+      });
+  });
+
+  try {
+    return await Promise.any(appels);
+  } catch {
+    return null;
+  }
+}
+
+// Récupère les données OSM d'un secteur autour de (lat, lon) ou dans une bbox
+export async function recupererQuartierOSM(
+  lat,
+  lon,
+  nomRueCible,
+  origineGeo = null,
+  rayonPerso = 155,
+  bboxPerso = null,
+  etatUrbain = null
+) {
+  const refOrigine = origineGeo || { lat, lon };
+  const cleCache = bboxPerso
+    ? `bbox_${bboxPerso.map(v => v.toFixed(4)).join('_')}`
+    : `${lat.toFixed(4)}_${lon.toFixed(4)}_${rayonPerso}`;
+  if (cacheBlocsOsm.has(cleCache) && !origineGeo) return cacheBlocsOsm.get(cleCache);
+
+  let filtreZone = `(around:${rayonPerso},${lat},${lon})`;
+  if (Array.isArray(bboxPerso) && bboxPerso.length === 4) {
+    const [s, w, n, e] = bboxPerso;
+    filtreZone = `(${s.toFixed(6)},${w.toFixed(6)},${n.toFixed(6)},${e.toFixed(6)})`;
+  }
+
+  const requete = `[out:json][timeout:14];(
+    way["building"]${filtreZone};
+    way["highway"~"^(trunk|primary|secondary|tertiary|residential|unclassified|pedestrian)$"]${filtreZone};
+    way["railway"="tram"]${filtreZone};
+    way["natural"="coastline"]${filtreZone};
+    way["natural"="water"]["water"~"^(sea|ocean)$"]${filtreZone};
+    relation["natural"="water"]["water"~"^(sea|ocean)$"]${filtreZone};
+    relation["boundary"="administrative"]["admin_level"="8"]${filtreZone};
+    node["railway"~"^(tram_stop|station)$"]${filtreZone};
+    node["highway"="bus_stop"]${filtreZone};
+    node["natural"="tree"]${filtreZone};
+    node["amenity"]${filtreZone};
+    node["shop"]${filtreZone};
+    node["tourism"]${filtreZone};
+  );out geom;`;
+
+  const data = await requeteOverpassRapide(requete);
+  if (!data) return null;
+
+  const idsOsm = etatUrbain?.loadedOsmIds || new Set();
+  const dernierQuartier = etatUrbain?.lastDistrict || null;
+  const nbBatimentsDejaPresents = etatUrbain?.buildingMeshes?.length || 0;
+
+  const noeudsNommes = [];
+  const arretsTramBruts = [];
+  const busStops = [];
+  const trees = [];
+
+  (data.elements || []).forEach(el => {
+    if (el.type !== 'node') return;
+    const [px, pz] = projeterGeoVersLocal(el.lat, el.lon, refOrigine);
+    const tags = el.tags || {};
+
+    if (tags.railway === 'tram_stop' || tags.railway === 'station') {
+      if (idsOsm.has(`n_${el.id}`)) return;
+      idsOsm.add(`n_${el.id}`);
+      const isTerm = tags.terminus === 'yes' || /terminus/i.test(tags.name || '');
+      arretsTramBruts.push({ id: el.id, x: px, z: pz, name: tags.name || 'Station Tram', isTerminus: isTerm });
+    } else if (tags.highway === 'bus_stop') {
+      if (idsOsm.has(`n_${el.id}`)) return;
+      idsOsm.add(`n_${el.id}`);
+      busStops.push({ id: el.id, x: px, z: pz, name: tags.name || 'Arrêt Bus' });
+    } else if (tags.natural === 'tree') {
+      if (idsOsm.has(`n_${el.id}`)) return;
+      idsOsm.add(`n_${el.id}`);
+      trees.push([px, pz]);
+    } else if (tags.amenity || tags.shop || tags.tourism || tags.office || tags.craft) {
+      const typo = classerTypologieBatiment(tags, 4, 0);
+      if (typo.isMajor) {
+        const nomAffiche = tags.name ? `${typo.icon} ${tags.name}` : `${typo.icon} ${typo.category}`;
+        noeudsNommes.push({
+          x: px,
+          z: pz,
+          name: nomAffiche,
+          icon: typo.icon,
+          category: typo.category,
+          themeKey: typo.themeKey,
+          assigned: false
+        });
+      }
+    }
+  });
+
+  const buildings = [];
+  const roads = [];
+  const tramTracks = [];
+  const tramStops = [];
+  const rawCoastlines = [];
+  const waterPolygons = [];
+  const communePolygons = [];
+  const arretsTramExistants = dernierQuartier?.tramStops || [];
+
+  arretsTramBruts.forEach(arret => {
+    const normNom = (arret.name || '').trim().toLowerCase();
+    const doublonExistant = arretsTramExistants.find(
+      s => Math.hypot(s.x - arret.x, s.z - arret.z) < 18 || (normNom && normNom !== 'station tram' && (s.name || '').trim().toLowerCase() === normNom && Math.hypot(s.x - arret.x, s.z - arret.z) < 35)
+    );
+    if (doublonExistant) {
+      if (arret.isTerminus) doublonExistant.isTerminus = true;
+      return;
+    }
+
+    const doublonLocal = tramStops.find(
+      s => Math.hypot(s.x - arret.x, s.z - arret.z) < 18 || (normNom && normNom !== 'station tram' && (s.name || '').trim().toLowerCase() === normNom && Math.hypot(s.x - arret.x, s.z - arret.z) < 35)
+    );
+    if (doublonLocal) {
+      doublonLocal.x = (doublonLocal.x + arret.x) / 2;
+      doublonLocal.z = (doublonLocal.z + arret.z) / 2;
+      if (arret.isTerminus) doublonLocal.isTerminus = true;
+    } else {
+      tramStops.push({ ...arret });
+    }
+  });
+
+  const typologyCounts = {};
+  const typologyThemesMap = {};
+  let totalNiveaux = 0;
+  const rueMinuscule = (nomRueCible || '').toLowerCase();
+
+  (data.elements || []).forEach(el => {
+    if (el.type !== 'way' || !el.geometry || el.geometry.length < 2) return;
+    const tags = el.tags || {};
+    if (tags.railway === 'tram') {
+      if (idsOsm.has(`w_${el.id}`)) return;
+      const pts = el.geometry.map(g => projeterGeoVersLocal(g.lat, g.lon, refOrigine));
+      if (pts.length >= 2) {
+        idsOsm.add(`w_${el.id}`);
+        tramTracks.push(pts);
+      }
+    }
+  });
+
+  const toutesVoiesTram = [...(dernierQuartier?.tramTracks || []), ...tramTracks];
+
+  (data.elements || []).forEach(el => {
+    if (el.type !== 'way' || !el.geometry || el.geometry.length < 2) return;
+    if (idsOsm.has(`w_${el.id}`)) return;
+
+    const tags = el.tags || {};
+    const pts = el.geometry.map(g => projeterGeoVersLocal(g.lat, g.lon, refOrigine));
+    if (pts.length < 2) return;
+
+    if (tags.building && pts.length >= 3) {
+      if (batimentChevaucheTram(pts, toutesVoiesTram)) {
+        idsOsm.add(`w_${el.id}`);
+        return;
+      }
+      idsOsm.add(`w_${el.id}`);
+      const niveaux = parseFloat(tags['building:levels']) || (tags.height ? Math.round(parseFloat(tags.height) / 3.1) : 4);
+      const hauteur = parseFloat(tags.height) || niveaux * 3.1;
+      const typo = classerTypologieBatiment(tags, niveaux, buildings.length + nbBatimentsDejaPresents);
+
+      let cx = 0;
+      let cz = 0;
+      pts.forEach(([x, z]) => { cx += x; cz += z; });
+      cx /= pts.length;
+      cz /= pts.length;
+
+      let label = tags.name ? `${typo.icon} ${tags.name}` : typo.themeKey === 'pharmacy' ? '✚ Pharmacie' : '';
+      let subLabel = tags.name || typo.themeKey === 'pharmacy' ? typo.category.toUpperCase() : '';
+      let isPoi = Boolean((tags.name || typo.themeKey === 'pharmacy') && typo.isMajor);
+      let finalCat = typo.category;
+      let finalThemeKey = typo.themeKey;
+      let finalThemeKeys = null;
+      const activitesDetectees = [];
+      const clesCategories = [];
+      const libellesParCle = {};
+
+      if (typo.isMajor) {
+        activitesDetectees.push({
+          icon: typo.icon,
+          category: typo.category,
+          themeKey: typo.themeKey,
+          label: tags.name ? `${typo.icon} ${tags.name}` : `${typo.icon} ${typo.category}`
+        });
+      }
+
+      const poisProches = noeudsNommes
+        .filter(n => !n.assigned && estPointProcheOuDansPolygone(n.x, n.z, pts, 1.45))
+        .sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
+
+      poisProches.forEach(n => {
+        n.assigned = true;
+        const existeDeja = activitesDetectees.some(
+          act => act.label.toLowerCase() === n.name.toLowerCase() || (act.themeKey === n.themeKey && n.name === `${n.icon} ${n.category}`)
+        );
+        if (!existeDeja) {
+          activitesDetectees.push({ icon: n.icon, category: n.category, themeKey: n.themeKey, label: n.name });
+        }
+      });
+
+      if (activitesDetectees.length > 0) {
+        const principal = activitesDetectees[0];
+        finalCat = principal.category;
+        finalThemeKey = principal.themeKey;
+        isPoi = true;
+        if (activitesDetectees.length === 1) {
+          label = principal.label;
+          subLabel = principal.category.toUpperCase();
+        } else {
+          label = activitesDetectees.map(a => a.label).join('\n');
+          subLabel = [...new Set(activitesDetectees.map(a => a.category.replace(/\s★+.*$/, '').toUpperCase()))].join(' + ');
+          finalThemeKeys = activitesDetectees.map(a => a.themeKey);
+        }
+      } else if (!label && tags['addr:housenumber']) {
+        label = `${typo.icon} N° ${tags['addr:housenumber']}`;
+        subLabel = typo.category.toUpperCase();
+      }
+
+      if (activitesDetectees.length > 0) {
+        activitesDetectees.forEach(act => {
+          const cCle = obtenirCleBadgeCanonique(act.icon, act.category);
+          if (cCle && !cCle.includes('undefined')) {
+            typologyCounts[cCle] = (typologyCounts[cCle] || 0) + 1;
+            typologyThemesMap[cCle] = act.themeKey;
+            if (!clesCategories.includes(cCle)) clesCategories.push(cCle);
+            if (!libellesParCle[cCle]) libellesParCle[cCle] = act.label;
+          }
+        });
+      } else {
+        const cleCompteur = obtenirCleBadgeCanonique(typo.icon, finalCat);
+        if (cleCompteur && !cleCompteur.includes('undefined')) {
+          typologyCounts[cleCompteur] = (typologyCounts[cleCompteur] || 0) + 1;
+          typologyThemesMap[cleCompteur] = finalThemeKey;
+          if (!clesCategories.includes(cleCompteur)) clesCategories.push(cleCompteur);
+          if (label) libellesParCle[cleCompteur] = label;
+        }
+      }
+      totalNiveaux += niveaux;
+
+      buildings.push({
+        id: el.id,
+        footprint: pts,
+        height: Math.min(28, hauteur * 0.48),
+        levels: niveaux,
+        typology: subLabel || finalCat,
+        themeKey: finalThemeKey,
+        themeKeys: finalThemeKeys,
+        categoryKeys: clesCategories,
+        activityLabelsByKey: libellesParCle,
+        addrCity: tags['addr:city'] || '',
+        label,
+        subLabel,
+        isPoi
+      });
+    } else if (tags.highway) {
+      idsOsm.add(`w_${el.id}`);
+      const rName = tags.name || '';
+      const hw = tags.highway;
+      const isMain = (rueMinuscule && rName.toLowerCase().includes(rueMinuscule)) || ['trunk', 'primary', 'secondary'].includes(hw);
+      const largeurs = { trunk: 4.1, primary: 3.7, secondary: 3.1, tertiary: 2.5, residential: 2.1, pedestrian: 2.0, unclassified: 1.9 };
+      roads.push({ id: el.id, pts, name: rName, addrCity: tags['addr:city'] || '', isMain, width: largeurs[hw] || 2.1 });
+    } else if (tags.natural === 'coastline') {
+      idsOsm.add(`w_${el.id}`);
+      rawCoastlines.push(pts);
+    } else if (tags.natural === 'water' && (tags.water === 'sea' || tags.water === 'ocean')) {
+      idsOsm.add(`w_${el.id}`);
+      if (pts.length >= 3) waterPolygons.push({ pts, isSea: true });
+    }
+  });
+
+  (data.elements || []).forEach(el => {
+    if (el.type !== 'relation' || !Array.isArray(el.members)) return;
+    const tags = el.tags || {};
+    if (tags.boundary === 'administrative' && String(tags.admin_level) === '8' && tags.name) {
+      const relCle = `admin8_${el.id}`;
+      const dejaCharge =
+        idsOsm.has(relCle) || (dernierQuartier?.communePolygons || []).some(p => p.relId === el.id);
+      if (dejaCharge) return;
+      idsOsm.add(relCle);
+
+      const voiesExterieures = [];
+      el.members.forEach(m => {
+        if (m.type === 'way' && m.role !== 'inner' && Array.isArray(m.geometry) && m.geometry.length >= 2) {
+          voiesExterieures.push(m.geometry.map(g => projeterGeoVersLocal(g.lat, g.lon, refOrigine)));
+        }
+      });
+      assemblerSegmentsEnAnneaux(voiesExterieures).forEach(ringPts => {
+        communePolygons.push({ relId: el.id, name: tags.name.trim(), pts: ringPts });
+      });
+      return;
+    }
+
+    if (idsOsm.has(`r_${el.id}`)) return;
+    if (tags.natural === 'water' && (tags.water === 'sea' || tags.water === 'ocean')) {
+      idsOsm.add(`r_${el.id}`);
+      el.members.forEach(m => {
+        if (m.type === 'way' && m.role !== 'inner' && Array.isArray(m.geometry) && m.geometry.length >= 3) {
+          waterPolygons.push({ pts: m.geometry.map(g => projeterGeoVersLocal(g.lat, g.lon, refOrigine)), isSea: true });
+        }
+      });
+    }
+  });
+
+  const coastlines = [];
+  if (rawCoastlines.length > 0) {
+    const restants = rawCoastlines.map(seg => seg.slice());
+    while (restants.length > 0) {
+      let chaine = restants.shift();
+      let fusionne = true;
+      while (fusionne) {
+        fusionne = false;
+        const debut = chaine[0];
+        const fin = chaine[chaine.length - 1];
+        for (let i = 0; i < restants.length; i++) {
+          const cand = restants[i];
+          if (Math.hypot(fin[0] - cand[0][0], fin[1] - cand[0][1]) < 1.2) {
+            chaine = chaine.concat(cand.slice(1));
+          } else if (Math.hypot(debut[0] - cand[cand.length - 1][0], debut[1] - cand[cand.length - 1][1]) < 1.2) {
+            chaine = cand.slice(0, -1).concat(chaine);
+          } else {
+            continue;
+          }
+          restants.splice(i, 1);
+          fusionne = true;
+          break;
+        }
+      }
+      coastlines.push(chaine);
+
+      if (chaine.length >= 2) {
+        const profondeurMer = 220;
+        for (let i = 0; i < chaine.length - 1; i++) {
+          const [x1, z1] = chaine[i];
+          const [x2, z2] = chaine[i + 1];
+          const dx = x2 - x1;
+          const dz = z2 - z1;
+          const len = Math.hypot(dx, dz);
+          if (len < 0.2) continue;
+          const nx = (-dz / len) * profondeurMer;
+          const nz = (dx / len) * profondeurMer;
+          waterPolygons.push({ pts: [[x1, z1], [x2, z2], [x2 + nx, z2 + nz], [x1 + nx, z1 + nz]], isSea: true });
+        }
+      }
+    }
+  }
+
+  if (tramTracks.length > 0 && !tramStops.some(s => s.isTerminus) && tramStops.length > 0) {
+    tramStops[0].isTerminus = true;
+  }
+
+  const resultat = {
+    buildings,
+    roads,
+    tramTracks,
+    tramStops,
+    busStops,
+    trees,
+    waterPolygons,
+    coastlines,
+    communePolygons,
+    typologyCounts,
+    typologyThemesMap,
+    avgLevels: buildings.length > 0 ? Math.max(1, Math.round(totalNiveaux / buildings.length) - 1) : 5
+  };
+  synchroniserStatsTypologieQuartier(resultat);
+  cacheBlocsOsm.set(cleCache, resultat);
+  return resultat;
+}
+
+// Génère un résumé architectural (avec Gemini si une clé API est fournie)
+export async function analyserQuartierAvecGemini(requete, geo, quartier, cleApi = '') {
+  const defaut = {
+    projectTitle: (geo && geo.label) || requete,
+    locationStyle: (geo && geo.city) || 'Centre Urbain',
+    floorsLabel: `R+${quartier.avgLevels || 5}`,
+    dpeScore: 'Classe D',
+    fiberSummary: 'FTTH 2 Gbit/s',
+    fiberRatio: 0.92,
+    summary: `Tronçon urbain comprenant ${quartier.buildings.length} bâtiments détectés, des commerces en rez-de-chaussée et une desserte transports en commun.`,
+    materials: ['Pierre calcaire', 'Toiture Zinc', 'Vitrines RDC']
+  };
+
+  if (!cleApi) return defaut;
+
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cleApi}`;
+    const prompt = `Analyse brièvement ce boulevard français: "${defaut.projectTitle}". Réponds en JSON strict avec les clés: projectTitle, locationStyle, floorsLabel, dpeScore, fiberSummary, fiberRatio (nombre 0.5 à 1), summary (2 phrases max en français), materials (tableau de 3 matériaux).`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json' }
+      })
+    });
+    if (!res.ok) return defaut;
+    const data = await res.json();
+    const brut = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!brut) return defaut;
+    const parsed = JSON.parse(brut);
+    Object.keys(parsed).forEach(k => {
+      if (parsed[k] == null || parsed[k] === '' || String(parsed[k]).includes('undefined')) delete parsed[k];
+    });
+    return { ...defaut, ...parsed };
+  } catch {
+    return defaut;
+  }
+}
+
+// Crée un quartier vide de secours si Overpass est indisponible
+export function creerQuartierVideNeutre(libelleRue) {
+  return {
+    buildings: [],
+    roads: libelleRue ? [{ id: 101, pts: [[-30, 0], [30, 0]], name: libelleRue, isMain: true, width: 3.6 }] : [],
+    tramTracks: [],
+    tramStops: [],
+    busStops: [],
+    trees: [],
+    waterPolygons: [],
+    coastlines: [],
+    communePolygons: [],
+    typologyCounts: {},
+    typologyThemesMap: {},
+    avgLevels: 4
+  };
+}
+
+// Découpe une ville en secteurs carrés pour le chargement intégral
+export function construireSecteursVilleDepuisBbox(villeBbox, origineGeo, anneauMax = 3) {
+  const pas = 195;
+  const demiLargeur = 102;
+  const secteurs = [];
+
+  if (Array.isArray(villeBbox) && villeBbox.length === 4) {
+    const [sLat, wLon, nLat, eLon] = villeBbox;
+    const [minX, maxZ] = projeterGeoVersLocal(sLat, wLon, origineGeo);
+    const [maxX, minZ] = projeterGeoVersLocal(nLat, eLon, origineGeo);
+    const xDebut = Math.max(-780, Math.min(minX, maxX));
+    const xFin = Math.min(780, Math.max(minX, maxX));
+    const zDebut = Math.max(-780, Math.min(minZ, maxZ));
+    const zFin = Math.min(780, Math.max(minZ, maxZ));
+
+    for (let x = xDebut; x <= xFin + pas * 0.4; x += pas) {
+      for (let z = zDebut; z <= zFin + pas * 0.4; z += pas) {
+        secteurs.push({ x, z, dist: Math.hypot(x, z), halfSpan: demiLargeur });
+      }
+    }
+  }
+
+  if (secteurs.length < 9) {
+    for (let r = 1; r <= anneauMax; r++) {
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dz = -r; dz <= r; dz++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) === r) {
+            secteurs.push({ x: dx * pas, z: dz * pas, dist: Math.hypot(dx, dz), halfSpan: demiLargeur });
+          }
+        }
+      }
+    }
+  }
+
+  return secteurs.sort((a, b) => a.dist - b.dist).slice(0, 49);
+}
+
+// Calcule la boîte englobante GPS d'un secteur local
+export function calculerBboxSecteur(centreX, centreZ, demiLargeurLocale = 102, origineGeo) {
+  const nw = deprojeterLocalVersGeo(centreX - demiLargeurLocale, centreZ - demiLargeurLocale, origineGeo);
+  const se = deprojeterLocalVersGeo(centreX + demiLargeurLocale, centreZ + demiLargeurLocale, origineGeo);
+  return [Math.min(nw.lat, se.lat), Math.min(nw.lon, se.lon), Math.max(nw.lat, se.lat), Math.max(nw.lon, se.lon)];
+}

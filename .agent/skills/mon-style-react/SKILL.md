@@ -1,6 +1,6 @@
 ---
 name: mon-style-react
-description: Génère du code React en imitant mon style, mes noms de variables et les structures déjà utilisées dans mes fichiers.
+description: Génère du code React bien refactoré sous formes de composants,hooks en imitant mon style, mes noms de variables et les structures déjà utilisées dans mes fichiers.
 ---
 # Règles de Style
 1. Avant d'écrire une ligne, lis `src/App.jsx` pour observer mes habitudes.
