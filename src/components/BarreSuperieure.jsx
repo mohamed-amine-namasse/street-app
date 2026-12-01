@@ -122,8 +122,8 @@ export function BarreSuperieure({
         <button
           type="button"
           onClick={onBasculerPlan}
-          className={`sm:hidden shrink-0 glass-panel hover:bg-white/10 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-amber-200 border border-amber-400/30 ${
-            planVisible ? 'ring-1 ring-amber-400' : ''
+          className={`shrink-0 glass-panel hover:bg-white/10 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-amber-200 border border-amber-400/30 ${
+            planVisible ? 'ring-1 ring-amber-400/60' : ''
           }`}
         >
           Plan 2D

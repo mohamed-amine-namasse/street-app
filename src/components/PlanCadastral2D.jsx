@@ -189,7 +189,7 @@ export function PlanCadastral2D({
             <button
               type="button"
               onClick={onFermer}
-              className="sm:hidden w-5 h-5 rounded bg-white/10 hover:bg-white/20 flex items-center justify-center text-[10px] text-zinc-300"
+              className="w-5 h-5 rounded bg-white/10 hover:bg-white/20 flex items-center justify-center text-[10px] text-zinc-300"
               title="Fermer le Plan 2D"
             >
               ✕
