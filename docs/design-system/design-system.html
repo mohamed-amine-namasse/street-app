@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- saved from url=(0050)https://cda.annestay.com/design-system-studio.html -->
-<html lang="fr" class="dark" style="--ds-font-heading: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; --ds-font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; --ds-font-mono: 'JetBrains Mono', monospace;"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<html lang="fr" class="dark" style="--ds-font-heading: 'Inter', sans-serif; --ds-font-body: 'Inter', sans-serif; --ds-font-mono: 'JetBrains Mono', monospace;"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
   
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Design System Studio — Cahier des Charges &amp; Générateur Live</title>
@@ -8906,7 +8906,7 @@
   <!-- APPLICATION LOGIC & STATE ENGINE                                        -->
   <!-- ======================================================================= -->
   <script>
-    const STORAGE_KEY = 'ds_studio_v4_state';
+    const STORAGE_KEY = 'ds_studio_v5_street_app';
     let currentPreviewTheme = 'light';
     let currentSimulatedState = 'default';
     let currentPlaygroundState = 'default';
@@ -9124,12 +9124,12 @@
             'status-success': { role: 'Ville entière, cache IndexedDB, arrêts bus', light: '#15803D', dark: '#10B981' },
             'status-warning': { role: 'Avertissement et gabarit moyen', light: '#B45309', dark: '#FBBF24' },
             'status-danger':  { role: 'Frein conduite, bouton Stop, hôpitaux', light: '#DC2626', dark: '#F43F5E' },
-            'status-info':    { role: 'Tramway, littoral/mer, voie survolée', light: '#0284C7', dark: '#38BDF8' }
+            'status-info':    { role: 'Tramway, littoral/mer, voie survolée', light: '#0369A1', dark: '#38BDF8' }
           }
         },
         typography: {
-          fontHeading: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
-          fontBody: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+          fontHeading: "'Inter', sans-serif",
+          fontBody: "'Inter', sans-serif",
           fontMono: "'JetBrains Mono', monospace",
           importedFonts: [
             { name: 'Inter', cat: 'sans', type: 'google' },

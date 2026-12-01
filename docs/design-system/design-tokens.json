@@ -45,8 +45,8 @@
   },
   "typography": {
     "fontFamily": {
-      "heading": { "$value": "'Inter', -apple-system, BlinkMacSystemFont, sans-serif", "$type": "fontFamily" },
-      "body": { "$value": "'Inter', -apple-system, BlinkMacSystemFont, sans-serif", "$type": "fontFamily" },
+      "heading": { "$value": "'Inter', sans-serif", "$type": "fontFamily" },
+      "body": { "$value": "'Inter', sans-serif", "$type": "fontFamily" },
       "mono": { "$value": "'JetBrains Mono', monospace", "$type": "fontFamily" }
     }
   },
