@@ -270,7 +270,7 @@ export function PlanCadastral2D({
           </button>
         )}
         {resultatsOuverts && rechercheRue.trim().length > 0 && (
-          <ul className="absolute left-0 right-0 top-full mt-1 z-30 max-h-36 overflow-y-auto rounded-xl bg-slate-950/95 border border-amber-400/35 shadow-2xl p-1 space-y-0.5">
+          <ul className="absolute left-0 right-0 top-full mt-1 z-30 max-h-36 overflow-y-auto ds-scrollbar rounded-xl bg-slate-950/95 border border-amber-400/35 shadow-2xl p-1 space-y-0.5">
             {ruesFiltrees.length === 0 ? (
               <li className="px-2 py-1 text-[10px] font-mono-tech text-zinc-400">Aucune voie trouvée</li>
             ) : (

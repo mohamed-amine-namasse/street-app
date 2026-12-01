@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   THEMES_TYPOLOGIE,
   filtrerQuartierParCommuneActive,
@@ -26,8 +26,20 @@ export function FicheUrbaine({
   onCentrerCamera
 }) {
   const [filtreTypo, setFiltreTypo] = useState('');
+  const [menuCacheOuvert, setMenuCacheOuvert] = useState(false);
   const listeRef = useRef(null);
   const inputImportRef = useRef(null);
+  const menuCacheRef = useRef(null);
+
+  useEffect(() => {
+    const fermerSiExterieur = e => {
+      if (menuCacheRef.current && !menuCacheRef.current.contains(e.target)) {
+        setMenuCacheOuvert(false);
+      }
+    };
+    document.addEventListener('click', fermerSiExterieur);
+    return () => document.removeEventListener('click', fermerSiExterieur);
+  }, []);
 
   const quartierFiltre = useMemo(
     () => filtrerQuartierParCommuneActive(quartier, communeActive),
@@ -187,24 +199,43 @@ export function FicheUrbaine({
           </p>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div ref={menuCacheRef} className="flex items-center gap-1 relative">
           {villesEnCache.length > 0 && (
-            <select
-              value=""
-              onChange={e => {
-                if (e.target.value) onChargerVilleCache(e.target.value);
-              }}
-              className="max-w-[100px] bg-slate-900/90 border border-emerald-400/40 rounded-lg px-1.5 py-1 text-[10px] font-mono-tech text-emerald-200 focus:outline-none"
-              title="Charger instantanément une ville déjà enregistrée dans IndexedDB"
-            >
-              <option value="">⚡ Cache ({villesEnCache.length})</option>
-              {villesEnCache.map(m => (
-                <option key={m.key} value={m.key}>
-                  {m.isWholeCity ? '★ ' : ''}
-                  {m.cityName || m.displayName || m.key} ({m.buildingsCount || 0})
-                </option>
-              ))}
-            </select>
+            <>
+              <button
+                type="button"
+                onClick={() => setMenuCacheOuvert(v => !v)}
+                className="bg-slate-900/90 hover:bg-slate-800/90 border border-emerald-400/40 rounded-lg px-2 py-1 text-[10px] font-mono-tech text-emerald-200 flex items-center gap-1 transition"
+                title="Charger instantanément une ville déjà enregistrée dans IndexedDB"
+              >
+                <span>⚡ Cache ({villesEnCache.length})</span>
+                <span className="text-[8px] opacity-75">▾</span>
+              </button>
+              {menuCacheOuvert && (
+                <ul className="absolute right-0 top-full mt-1.5 z-30 w-56 max-h-48 overflow-y-auto ds-scrollbar rounded-xl bg-slate-950/95 border border-emerald-400/40 shadow-2xl p-1 space-y-0.5">
+                  {villesEnCache.map(m => (
+                    <li key={m.key}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuCacheOuvert(false);
+                          onChargerVilleCache(m.key);
+                        }}
+                        className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-white/10 active:bg-white/15 transition flex items-center justify-between gap-1.5"
+                      >
+                        <span className="text-[10px] font-mono-tech text-emerald-200 truncate">
+                          {m.isWholeCity ? '★ ' : ''}
+                          {m.cityName || m.displayName || m.key}
+                        </span>
+                        <span className="text-[9px] font-mono-tech text-zinc-400 shrink-0">
+                          {m.buildingsCount || 0}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
           <input
             ref={inputImportRef}
@@ -397,7 +428,7 @@ export function FicheUrbaine({
                 </button>
               )}
             </div>
-            <ul className="max-h-40 overflow-y-auto space-y-1 pr-0.5 text-xs">
+            <ul className="max-h-40 overflow-y-auto ds-scrollbar space-y-1 pr-1 text-xs">
               {elementsFiltres.length === 0 ? (
                 <li className="text-[11px] font-mono-tech text-zinc-400 py-1.5 px-1.5">
                   {elementsDropdown.length === 0 ? 'Aucun détail nommé sur ce tronçon' : 'Aucun résultat pour cette recherche'}

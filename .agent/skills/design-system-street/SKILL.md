@@ -10,7 +10,7 @@ description: Analyse le code React/Tailwind du projet URBANSCAN 3D (Street App),
 2. **Vérifie la conformité avec le Design System du projet** défini dans :
    - [docs/design-system/design-tokens.json](../../docs/design-system/design-tokens.json) (tokens W3C officiels)
    - [docs/design-system/design-system.html](../../docs/design-system/design-system.html) (studio & spécifications)
-   - [src/index.css](../../src/index.css) (classes globales `.glass-panel`, `.font-mono-tech`, `.no-scrollbar`, `.ai-loading`)
+   - [src/index.css](../../src/index.css) (classes globales `.glass-panel`, `.font-mono-tech`, `.no-scrollbar`, `.ds-scrollbar`, `.ai-loading`)
    - [src/constants/typologies.js](../../src/constants/typologies.js) (`THEMES_TYPOLOGIE` partagé entre 3D, SVG 2D et badges UI)
 
 ## Règles visuelles du projet React
