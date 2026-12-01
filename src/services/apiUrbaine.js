@@ -56,6 +56,7 @@ export async function geocoderAdresse(requete) {
     const nomRes = await fetch(nomUrl, { headers: { 'Accept-Language': 'fr' } });
     if (nomRes.ok) {
       const arr = await nomRes.json();
+      console.log('[Nominatim]', arr);
       if (Array.isArray(arr) && arr.length > 0) {
         const item = arr[0];
         const addr = item.address || {};
@@ -85,6 +86,7 @@ export async function geocoderAdresse(requete) {
     const phRes = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(requete)}&limit=1`);
     if (phRes.ok) {
       const phData = await phRes.json();
+      console.log('[Photon]', phData);
       if (phData.features && phData.features.length > 0) {
         const feat = phData.features[0];
         const [lon, lat] = feat.geometry.coordinates;
@@ -109,11 +111,13 @@ export async function geocoderAdresse(requete) {
 
   try {
     const res = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(requete)}&limit=1`);
+    console.log('[API Adresse]', res);
     if (!res.ok) return null;
     const data = await res.json();
     if (!data.features || data.features.length === 0) return null;
     const feat = data.features[0];
     const [lon, lat] = feat.geometry.coordinates;
+
     return {
       lat,
       lon,
@@ -123,6 +127,7 @@ export async function geocoderAdresse(requete) {
       country: 'France',
       postcode: feat.properties.postcode || ''
     };
+
   } catch {
     return null;
   }
@@ -228,6 +233,7 @@ export async function recupererQuartierOSM(
   );out geom;`;
 
   const data = await requeteOverpassRapide(requete);
+  console.log('[Overpass]', data);
   if (!data) return null;
 
   const idsOsm = etatUrbain?.loadedOsmIds || new Set();
@@ -586,17 +592,58 @@ export async function recupererQuartierOSM(
       coastlines.push(chaine);
 
       if (chaine.length >= 2) {
-        const profondeurMer = 220;
-        for (let i = 0; i < chaine.length - 1; i++) {
-          const [x1, z1] = chaine[i];
-          const [x2, z2] = chaine[i + 1];
-          const dx = x2 - x1;
-          const dz = z2 - z1;
-          const len = Math.hypot(dx, dz);
-          if (len < 0.2) continue;
-          const nx = (-dz / len) * profondeurMer;
-          const nz = (dx / len) * profondeurMer;
-          waterPolygons.push({ pts: [[x1, z1], [x2, z2], [x2 + nx, z2 + nz], [x1 + nx, z1 + nz]], isSea: true });
+        const pointsPropres = [chaine[0]];
+        for (let i = 1; i < chaine.length; i++) {
+          const prev = pointsPropres[pointsPropres.length - 1];
+          if (Math.hypot(chaine[i][0] - prev[0], chaine[i][1] - prev[1]) >= 0.4) {
+            pointsPropres.push(chaine[i]);
+          }
+        }
+        if (pointsPropres.length >= 2) {
+          const profondeurMer = 240;
+          const pointsLarge = [];
+          const n = pointsPropres.length;
+          for (let i = 0; i < n; i++) {
+            let nx = 0;
+            let nz = 0;
+            let nxRef = 0;
+            let nzRef = 0;
+            if (i > 0) {
+              const dx = pointsPropres[i][0] - pointsPropres[i - 1][0];
+              const dz = pointsPropres[i][1] - pointsPropres[i - 1][1];
+              const len = Math.hypot(dx, dz) || 1;
+              nxRef = -dz / len;
+              nzRef = dx / len;
+              nx += nxRef;
+              nz += nzRef;
+            }
+            if (i < n - 1) {
+              const dx = pointsPropres[i + 1][0] - pointsPropres[i][0];
+              const dz = pointsPropres[i + 1][1] - pointsPropres[i][1];
+              const len = Math.hypot(dx, dz) || 1;
+              const rx = -dz / len;
+              const rz = dx / len;
+              if (i === 0) {
+                nxRef = rx;
+                nzRef = rz;
+              }
+              nx += rx;
+              nz += rz;
+            }
+            const normLen = Math.hypot(nx, nz) || 1;
+            const ux = nx / normLen;
+            const uz = nz / normLen;
+            const dot = Math.max(0.45, ux * nxRef + uz * nzRef);
+            const distOffset = Math.min(profondeurMer * 1.8, profondeurMer / dot);
+            pointsLarge.push([
+              pointsPropres[i][0] + ux * distOffset,
+              pointsPropres[i][1] + uz * distOffset
+            ]);
+          }
+          waterPolygons.push({
+            pts: [...pointsPropres, ...pointsLarge.reverse()],
+            isSea: true
+          });
         }
       }
     }

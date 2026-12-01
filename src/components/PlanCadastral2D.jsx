@@ -22,10 +22,43 @@ export function PlanCadastral2D({
 }) {
   const [rechercheRue, setRechercheRue] = useState('');
   const [resultatsOuverts, setResultatsOuverts] = useState(false);
+  const [pleinEcran, setPleinEcran] = useState(false);
+  const [tailleSvg, setTailleSvg] = useState({ w: 200, h: 200 });
+  const [decalage2D, setDecalage2D] = useState({ x: 0, z: 0 });
 
   const svgRef = useRef(null);
   const conteneurRechercheRef = useRef(null);
   const etatPanRef = useRef({ actif: false, aGlisse: false, dernierX: 0, dernierY: 0, distPince: 0 });
+
+  const { vbX, vbY, vbW, vbH } = useMemo(() => {
+    if (!pleinEcran || !tailleSvg.w || !tailleSvg.h) {
+      return { vbX: 0, vbY: 0, vbW: 200, vbH: 200 };
+    }
+    const minDim = Math.min(tailleSvg.w, tailleSvg.h);
+    const w = 200 * (tailleSvg.w / minDim);
+    const h = 200 * (tailleSvg.h / minDim);
+    return { vbX: 100 - w / 2, vbY: 100 - h / 2, vbW: w, vbH: h };
+  }, [pleinEcran, tailleSvg]);
+
+  useEffect(() => {
+    if (!pleinEcran || !svgRef.current) return;
+    const majTaille = () => {
+      if (!svgRef.current) return;
+      const r = svgRef.current.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) setTailleSvg({ w: r.width, h: r.height });
+    };
+    majTaille();
+    const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(majTaille) : null;
+    if (obs) obs.observe(svgRef.current);
+    const surEchap = e => {
+      if (e.key === 'Escape') setPleinEcran(false);
+    };
+    window.addEventListener('keydown', surEchap);
+    return () => {
+      if (obs) obs.disconnect();
+      window.removeEventListener('keydown', surEchap);
+    };
+  }, [pleinEcran]);
 
   const echelle = useMemo(() => {
     const camZoom = Math.max(0.85, Math.min(2.2, 46 / (rayonSpherique || 46)));
@@ -34,9 +67,9 @@ export function PlanCadastral2D({
 
   const coordsAffichees = useMemo(() => {
     if (!origineGeo) return '48.8730°N';
-    const geo = deprojeterLocalVersGeo(cibleVue.x, cibleVue.z, origineGeo);
+    const geo = deprojeterLocalVersGeo(cibleVue.x + decalage2D.x, cibleVue.z + decalage2D.z, origineGeo);
     return `${geo.lat.toFixed(3)}°N ${geo.lon.toFixed(3)}°E`;
-  }, [cibleVue.x, cibleVue.z, origineGeo]);
+  }, [cibleVue.x, cibleVue.z, decalage2D.x, decalage2D.z, origineGeo]);
 
   // Ferme la liste déroulante des rues si clic à l'extérieur
   useEffect(() => {
@@ -91,10 +124,11 @@ export function PlanCadastral2D({
     if (!rue) return;
     setRechercheRue(rue.name);
     setResultatsOuverts(false);
+    setDecalage2D({ x: 0, z: 0 });
     onSelectionnerRue(rue);
   };
 
-  // Gestion du glisser/zoom sur la carte 2D
+  // Gestion du glisser/zoom sur la carte 2D (pan indépendant de la caméra 3D)
   useEffect(() => {
     const deplacerSouris = e => {
       const pan = etatPanRef.current;
@@ -105,12 +139,14 @@ export function PlanCadastral2D({
       pan.dernierX = e.clientX;
       pan.dernierY = e.clientY;
       const rect = svgRef.current.getBoundingClientRect();
-      onDeplacerVue2D(-((dx / rect.width) * 200) / echelle, -((dy / rect.height) * 200) / echelle);
+      setDecalage2D(prev => ({
+        x: prev.x - ((dx / rect.width) * vbW) / echelle,
+        z: prev.z - ((dy / rect.height) * vbH) / echelle
+      }));
     };
     const relacherSouris = () => {
       if (etatPanRef.current.actif) {
         etatPanRef.current.actif = false;
-        onFinDeplacement2D();
       }
     };
     window.addEventListener('mousemove', deplacerSouris);
@@ -119,9 +155,11 @@ export function PlanCadastral2D({
       window.removeEventListener('mousemove', deplacerSouris);
       window.removeEventListener('mouseup', relacherSouris);
     };
-  }, [echelle, onDeplacerVue2D, onFinDeplacement2D]);
+  }, [echelle, vbW, vbH]);
 
-  const versSvg = (x, z) => [100 + (x - cibleVue.x) * echelle, 100 + (z - cibleVue.z) * echelle];
+  const centreVueX = cibleVue.x + decalage2D.x;
+  const centreVueZ = cibleVue.z + decalage2D.z;
+  const versSvg = (x, z) => [100 + (x - centreVueX) * echelle, 100 + (z - centreVueZ) * echelle];
 
   const gererClicSvg = e => {
     if (etatPanRef.current.aGlisse) {
@@ -129,31 +167,36 @@ export function PlanCadastral2D({
       return;
     }
     const rect = svgRef.current.getBoundingClientRect();
-    const clickX = ((e.clientX - rect.left) / rect.width) * 200;
-    const clickY = ((e.clientY - rect.top) / rect.height) * 200;
-    onDeplacerVue2D((clickX - 100) / echelle, (clickY - 100) / echelle, true);
+    const clickX = vbX + ((e.clientX - rect.left) / rect.width) * vbW;
+    const clickY = vbY + ((e.clientY - rect.top) / rect.height) * vbH;
+    const dxMonde = (clickX - 100) / echelle + decalage2D.x;
+    const dzMonde = (clickY - 100) / echelle + decalage2D.z;
+    setDecalage2D({ x: 0, z: 0 });
+    onDeplacerVue2D(dxMonde, dzMonde, true);
+    onFinDeplacement2D();
   };
 
-  // Cône de vision 3D
+  // Cône de vision 3D à la position réelle de la caméra
+  const [camSvgX, camSvgY] = versSvg(cibleVue.x, cibleVue.z);
   const dirX = -Math.sin(thetaCamera);
   const dirZ = -Math.cos(thetaCamera);
   const angleRad = Math.atan2(dirZ, dirX);
   const coneLong = 28;
   const ouverture = 0.42;
-  const p1x = 100 + Math.cos(angleRad - ouverture) * coneLong;
-  const p1y = 100 + Math.sin(angleRad - ouverture) * coneLong;
-  const p2x = 100 + Math.cos(angleRad + ouverture) * coneLong;
-  const p2y = 100 + Math.sin(angleRad + ouverture) * coneLong;
+  const p1x = camSvgX + Math.cos(angleRad - ouverture) * coneLong;
+  const p1y = camSvgY + Math.sin(angleRad - ouverture) * coneLong;
+  const p2x = camSvgX + Math.cos(angleRad + ouverture) * coneLong;
+  const p2y = camSvgY + Math.sin(angleRad + ouverture) * coneLong;
 
   // Position utilisateur sur le plan 2D
   let pointUserSvg = null;
   if (positionUtilisateurGeo && origineGeo) {
     const [uxLoc, uzLoc] = projeterGeoVersLocal(positionUtilisateurGeo.lat, positionUtilisateurGeo.lon, origineGeo);
     const [ux, uy] = versSvg(uxLoc, uzLoc);
-    const dansCadre = ux >= 4 && ux <= 196 && uy >= 4 && uy <= 196;
+    const dansCadre = ux >= vbX + 4 && ux <= vbX + vbW - 4 && uy >= vbY + 4 && uy <= vbY + vbH - 4;
     pointUserSvg = {
-      x: dansCadre ? ux : Math.max(8, Math.min(192, ux)),
-      y: dansCadre ? uy : Math.max(8, Math.min(192, uy)),
+      x: dansCadre ? ux : Math.max(vbX + 8, Math.min(vbX + vbW - 8, ux)),
+      y: dansCadre ? uy : Math.max(vbY + 8, Math.min(vbY + vbH - 8, uy)),
       dansCadre
     };
   }
@@ -168,7 +211,7 @@ export function PlanCadastral2D({
       const p2 = r.pts[r.pts.length - 1];
       const mil = r.pts[Math.floor(r.pts.length / 2)];
       const [mx, my] = versSvg(mil[0], mil[1]);
-      if (mx < 12 || mx > 188 || my < 12 || my > 188) return;
+      if (mx < vbX + 12 || mx > vbX + vbW - 12 || my < vbY + 12 || my > vbY + vbH - 12) return;
       nomsPlaces.add(r.name);
       let deg = (Math.atan2(p2[1] - p1[1], p2[0] - p1[0]) * 180) / Math.PI;
       if (deg > 90) deg -= 180;
@@ -181,23 +224,45 @@ export function PlanCadastral2D({
   if (!visible) return null;
 
   return (
-    <aside className="fixed top-28 sm:top-16 left-2.5 sm:left-3 z-20 glass-panel rounded-2xl p-2 sm:p-2.5 w-48 sm:w-60 pointer-events-auto">
+    <aside
+      className={
+        pleinEcran
+          ? 'fixed inset-2.5 sm:inset-5 z-40 glass-panel rounded-2xl p-3 sm:p-4 flex flex-col pointer-events-auto'
+          : 'fixed top-28 sm:top-16 left-2.5 sm:left-3 z-20 glass-panel rounded-2xl p-2 sm:p-2.5 w-48 sm:w-60 pointer-events-auto'
+      }
+    >
       <div className="flex items-center justify-between gap-1 mb-1.5">
-        <span className="text-[10px] font-mono-tech uppercase tracking-wider text-amber-300 font-semibold">Plan 2D</span>
+        <span className="text-[10px] font-mono-tech uppercase tracking-wider text-amber-300 font-semibold">
+          {pleinEcran ? 'Carte 2D — Plein écran' : 'Plan 2D'}
+        </span>
         <div className="flex items-center gap-1">
-          {onFermer && (
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation();
+              setPleinEcran(v => !v);
+            }}
+            className="w-5 h-5 rounded bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-[10px] text-amber-200"
+            title={pleinEcran ? 'Réduire le Plan 2D (Échap)' : 'Afficher le Plan 2D en plein écran'}
+          >
+            {pleinEcran ? '⤡' : '⛶'}
+          </button>
+          {(onFermer || pleinEcran) && (
             <button
               type="button"
-              onClick={onFermer}
+              onClick={() => {
+                if (pleinEcran) setPleinEcran(false);
+                else if (onFermer) onFermer();
+              }}
               className="w-5 h-5 rounded bg-white/10 hover:bg-white/20 flex items-center justify-center text-[10px] text-zinc-300"
-              title="Fermer le Plan 2D"
+              title={pleinEcran ? 'Quitter le plein écran' : 'Fermer le Plan 2D'}
             >
               ✕
             </button>
           )}
           <button
             type="button"
-            onClick={e => { e.stopPropagation(); onAjusterToutAfficher(); }}
+            onClick={e => { e.stopPropagation(); setDecalage2D({ x: 0, z: 0 }); onAjusterToutAfficher(); }}
             className="w-5 h-5 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/35 active:scale-95 flex items-center justify-center text-[10px] font-mono-tech text-amber-200"
             title="Voir toute la carte générée"
           >
@@ -213,7 +278,7 @@ export function PlanCadastral2D({
           </button>
           <button
             type="button"
-            onClick={e => { e.stopPropagation(); onReinitialiserZoom2D(); }}
+            onClick={e => { e.stopPropagation(); setDecalage2D({ x: 0, z: 0 }); onReinitialiserZoom2D(); }}
             className="text-[9px] font-mono-tech text-zinc-300 min-w-[30px] text-center"
             title="Réinitialiser le zoom"
           >
@@ -293,11 +358,18 @@ export function PlanCadastral2D({
         )}
       </div>
 
-      {/* Canevas SVG 2D */}
-      <div className="rounded-xl overflow-hidden border border-white/10 bg-slate-950/90 h-36 sm:h-auto sm:aspect-square flex items-center justify-center relative cursor-grab active:cursor-grabbing">
+      {/* Canevas SVG 2D style radar GTA */}
+      <div
+        className={`rounded-xl overflow-hidden border-2 border-white/20 bg-[#0b121e] flex items-center justify-center relative cursor-grab active:cursor-grabbing shadow-inner ${
+          pleinEcran ? 'flex-1 min-h-0' : 'h-36 sm:h-auto sm:aspect-square'
+        }`}
+      >
+        <span className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-10 px-1.5 py-0.2 rounded bg-slate-950/90 border border-white/20 text-[8px] font-mono-tech font-bold text-amber-300 tracking-widest">
+          N
+        </span>
         <svg
           ref={svgRef}
-          viewBox="0 0 200 200"
+          viewBox={`${vbX.toFixed(2)} ${vbY.toFixed(2)} ${vbW.toFixed(2)} ${vbH.toFixed(2)}`}
           className="w-full h-full"
           onWheel={e => {
             e.preventDefault();
@@ -334,7 +406,10 @@ export function PlanCadastral2D({
               pan.dernierX = e.touches[0].clientX;
               pan.dernierY = e.touches[0].clientY;
               const rect = svgRef.current.getBoundingClientRect();
-              onDeplacerVue2D(-((dx / rect.width) * 200) / echelle, -((dy / rect.height) * 200) / echelle);
+              setDecalage2D(prev => ({
+                x: prev.x - ((dx / rect.width) * vbW) / echelle,
+                z: prev.z - ((dy / rect.height) * vbH) / echelle
+              }));
             } else if (e.touches.length === 2) {
               const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
               if (pan.distPince > 0) onAjusterZoom2D(dist / pan.distPince);
@@ -344,36 +419,92 @@ export function PlanCadastral2D({
           onTouchEnd={() => {
             etatPanRef.current.actif = false;
             etatPanRef.current.distPince = 0;
-            onFinDeplacement2D();
           }}
           onClick={gererClicSvg}
         >
-          {[25, 50, 75, 100, 125, 150, 175].map(g => (
+          <rect x={vbX} y={vbY} width={vbW} height={vbH} fill="#0b121e" />
+
+          {[50, 100, 150].map(g => (
             <g key={g}>
-              <line x1={g} y1={0} x2={g} y2={200} stroke="rgba(148,163,184,0.08)" strokeWidth={0.6} />
-              <line x1={0} y1={g} x2={200} y2={g} stroke="rgba(148,163,184,0.08)" strokeWidth={0.6} />
+              <line x1={g} y1={0} x2={g} y2={200} stroke="rgba(148,163,184,0.06)" strokeWidth={0.5} />
+              <line x1={0} y1={g} x2={200} y2={g} stroke="rgba(148,163,184,0.06)" strokeWidth={0.5} />
             </g>
           ))}
 
+          {/* Mer & plans d'eau sans bordures internes */}
           {(quartier?.waterPolygons || []).map((poly, idx) =>
             Array.isArray(poly.pts) && poly.pts.length >= 3 ? (
               <polygon
                 key={`eau_${idx}`}
                 points={poly.pts.map(([x, z]) => versSvg(x, z).map(v => v.toFixed(1)).join(',')).join(' ')}
-                fill="rgba(2, 132, 199, 0.42)"
-                stroke="#38bdf8"
-                strokeWidth={1.1}
+                fill="#0a3254"
+                stroke="none"
               />
             ) : null
           )}
 
+          {/* Trait de côte & halo peu profond style GTA */}
+          {(quartier?.coastlines || []).map((ptsCote, idx) => {
+            if (!Array.isArray(ptsCote) || ptsCote.length < 2) return null;
+            const dPoints = ptsCote.map(([x, z]) => versSvg(x, z).map(v => v.toFixed(1)).join(',')).join(' ');
+            return (
+              <g key={`cote_${idx}`}>
+                <polyline
+                  points={dPoints}
+                  fill="none"
+                  stroke="rgba(56, 189, 248, 0.22)"
+                  strokeWidth={4.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <polyline
+                  points={dPoints}
+                  fill="none"
+                  stroke="#38bdf8"
+                  strokeWidth={1.25}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </g>
+            );
+          })}
+
+          {/* Bâtiments sobres style îlots GTA */}
+          {(quartier?.buildings || []).map((b, idx) => {
+            const theme = THEMES_TYPOLOGIE[b.themeKey] || THEMES_TYPOLOGIE.res_0;
+            const estPoi = b.themeKey && !b.themeKey.startsWith('res_');
+            return (
+              <polygon
+                key={`bat_${b.id || idx}`}
+                points={b.footprint.map(([x, z]) => versSvg(x, z).map(v => v.toFixed(1)).join(',')).join(' ')}
+                fill={estPoi ? theme.planFill : '#182235'}
+                stroke={estPoi ? theme.planStroke : '#2a3954'}
+                strokeWidth={estPoi ? 0.9 : 0.6}
+              />
+            );
+          })}
+
+          {/* Bordure extérieure sombre des routes (casing GTA) */}
+          {(quartier?.roads || []).map((r, idx) => (
+            <polyline
+              key={`route_bord_${r.id || idx}`}
+              points={r.pts.map(([x, z]) => versSvg(x, z).map(v => v.toFixed(1)).join(',')).join(' ')}
+              fill="none"
+              stroke="#050911"
+              strokeWidth={(r.isMain ? 5.8 : r.width && r.width >= 4.2 ? 4.2 : 2.8) + 1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ))}
+
+          {/* Chaussée claire contrastée par-dessus */}
           {(quartier?.roads || []).map((r, idx) => (
             <polyline
               key={`route_${r.id || idx}`}
               points={r.pts.map(([x, z]) => versSvg(x, z).map(v => v.toFixed(1)).join(',')).join(' ')}
               fill="none"
-              stroke={r.isMain ? '#475569' : '#273549'}
-              strokeWidth={r.isMain ? 5.6 : r.width && r.width >= 4.2 ? 3.8 : 2.4}
+              stroke={r.isMain ? '#cbd5e1' : '#52637a'}
+              strokeWidth={r.isMain ? 4.8 : r.width && r.width >= 4.2 ? 3.4 : 2.1}
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -469,19 +600,6 @@ export function PlanCadastral2D({
             );
           })}
 
-          {(quartier?.buildings || []).map((b, idx) => {
-            const theme = THEMES_TYPOLOGIE[b.themeKey] || THEMES_TYPOLOGIE.res_0;
-            return (
-              <polygon
-                key={`bat_${b.id || idx}`}
-                points={b.footprint.map(([x, z]) => versSvg(x, z).map(v => v.toFixed(1)).join(',')).join(' ')}
-                fill={theme.planFill}
-                stroke={theme.planStroke}
-                strokeWidth={0.9}
-              />
-            );
-          })}
-
           {(quartier?.tramStops || []).map((s, idx) => {
             const [sx, sy] = versSvg(s.renderX ?? s.x, s.renderZ ?? s.z);
             const deg = typeof s.renderAngle === 'number' ? (-s.renderAngle * 180) / Math.PI : 0;
@@ -536,12 +654,18 @@ export function PlanCadastral2D({
           ))}
 
           <polygon
-            points={`100,100 ${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}`}
-            fill="rgba(251, 191, 36, 0.24)"
-            stroke="rgba(251, 191, 36, 0.7)"
-            strokeWidth={0.8}
+            points={`${camSvgX.toFixed(1)},${camSvgY.toFixed(1)} ${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}`}
+            fill="rgba(251, 191, 36, 0.20)"
+            stroke="rgba(251, 191, 36, 0.45)"
+            strokeWidth={0.7}
           />
-          <circle cx={100} cy={100} r={3.2} fill="#f59e0b" stroke="#0f172a" strokeWidth={1} />
+          <polygon
+            points="7,0 -4.5,-4.2 -2,0 -4.5,4.2"
+            fill="#f59e0b"
+            stroke="#ffffff"
+            strokeWidth={1.1}
+            transform={`translate(${camSvgX.toFixed(1)} ${camSvgY.toFixed(1)}) rotate(${((angleRad * 180) / Math.PI).toFixed(1)})`}
+          />
 
           {pointUserSvg && (
             <g>

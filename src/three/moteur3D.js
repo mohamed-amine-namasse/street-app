@@ -401,19 +401,80 @@ function trouverPlacementStationTram(x, z, voies, routesSecours = null, estTermi
 
 // Ajoute les objets 3D d'un quartier/secteur dans la scène Three.js
 export function ajouterBlocQuartierAScene(quartier, moteur, etatUrbain, routesEtiquetees) {
-  const { groupeVille, texturesFacades } = moteur;
+  const { groupeVille, texturesFacades, grille } = moteur;
   const visibles = etatUrbain.labelsVisible;
+
+  const contientMer = (quartier.coastlines?.length || 0) > 0 || (quartier.waterPolygons?.length || 0) > 0;
+  if (grille) {
+    if (contientMer) {
+      grille.visible = false;
+    } else if (etatUrbain.waterMeshes.length === 0) {
+      grille.visible = true;
+    }
+  }
 
   const matRoutePrinc = new THREE.MeshStandardMaterial({ color: '#243044', roughness: 0.85 });
   const matRouteSec = new THREE.MeshStandardMaterial({ color: '#182234', roughness: 0.9 });
   const matLigneJaune = new THREE.MeshBasicMaterial({ color: '#fbbf24' });
   const matTiretBlanc = new THREE.MeshBasicMaterial({ color: '#94a3b8' });
 
-  // 1. Mer & plans d'eau
-  const matEau = new THREE.MeshStandardMaterial({
-    color: '#0369a1', emissive: '#0c4a6e', emissiveIntensity: 0.35, roughness: 0.22, metalness: 0.55, side: THREE.DoubleSide
+  // 1. Mer & plans d'eau (shader animé + ruban littoral continu)
+  const matEau = new THREE.ShaderMaterial({
+    uniforms: {
+      uTemps: { value: 0 },
+      uDirSoleil: { value: new THREE.Vector3(0.55, 0.72, 0.42).normalize() }
+    },
+    side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec3 vPosMonde;
+      void main() {
+        vec4 posMonde = modelMatrix * vec4(position, 1.0);
+        vPosMonde = posMonde.xyz;
+        gl_Position = projectionMatrix * viewMatrix * posMonde;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTemps;
+      uniform vec3 uDirSoleil;
+      varying vec3 vPosMonde;
+
+      void main() {
+        vec2 p = vPosMonde.xz;
+        float t = uTemps;
+
+        // Onde multi-directionnelle pour normales et reflets
+        float h1 = sin(p.x * 0.24 + t * 1.35) * cos(p.y * 0.21 - t * 1.05);
+        float h2 = sin((p.x + p.y) * 0.43 - t * 1.85) * 0.5;
+        float h3 = cos((p.x * 0.65 - p.y * 0.52) + t * 2.2) * 0.25;
+        float crete = h1 + h2 + h3;
+
+        float dx = cos(p.x * 0.24 + t * 1.35) * 0.24 * cos(p.y * 0.21 - t * 1.05)
+                 + cos((p.x + p.y) * 0.43 - t * 1.85) * 0.215;
+        float dz = -sin(p.x * 0.24 + t * 1.35) * sin(p.y * 0.21 - t * 1.05) * 0.21
+                 + cos((p.x + p.y) * 0.43 - t * 1.85) * 0.215;
+
+        vec3 normale = normalize(vec3(-dx * 0.65, 1.0, -dz * 0.65));
+        vec3 vueDir = normalize(cameraPosition - vPosMonde);
+
+        float fresnel = pow(1.0 - max(dot(normale, vueDir), 0.0), 2.8);
+        float diffSoleil = max(dot(normale, uDirSoleil), 0.0);
+        vec3 demiVect = normalize(uDirSoleil + vueDir);
+        float speculaire = pow(max(dot(normale, demiVect), 0.0), 48.0);
+
+        vec3 couleurProfonde = vec3(0.03, 0.19, 0.36);
+        vec3 couleurLagon = vec3(0.05, 0.41, 0.63);
+        vec3 couleurCiel = vec3(0.32, 0.74, 0.96);
+
+        vec3 base = mix(couleurProfonde, couleurLagon, 0.45 + 0.35 * crete);
+        vec3 couleur = mix(base, couleurCiel, clamp(fresnel * 0.65, 0.0, 0.7));
+        couleur += vec3(0.08, 0.16, 0.22) * diffSoleil;
+        couleur += vec3(0.95, 0.98, 1.0) * speculaire * 0.65;
+        couleur += vec3(0.38, 0.82, 0.98) * smoothstep(0.95, 1.55, crete) * 0.16;
+
+        gl_FragColor = vec4(couleur, 1.0);
+      }
+    `
   });
-  const matEcume = new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.55 });
 
   (quartier.waterPolygons || []).forEach(poly => {
     if (!Array.isArray(poly.pts) || poly.pts.length < 3) return;
@@ -424,23 +485,84 @@ export function ajouterBlocQuartierAScene(quartier, moteur, etatUrbain, routesEt
     geoEau.rotateX(-Math.PI / 2);
     const meshEau = new THREE.Mesh(geoEau, matEau);
     meshEau.position.y = 0.022;
-    meshEau.receiveShadow = true;
     groupeVille.add(meshEau);
     etatUrbain.waterMeshes.push(meshEau);
   });
 
+  const matRubanLittoral = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+
   (quartier.coastlines || []).forEach((ptsCote, cIdx) => {
     if (!Array.isArray(ptsCote) || ptsCote.length < 2) return;
-    for (let i = 0; i < ptsCote.length - 1; i++) {
-      const [x1, z1] = ptsCote[i];
-      const [x2, z2] = ptsCote[i + 1];
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      if (len < 0.2) continue;
-      const ecume = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.03, len + 0.2), matEcume);
-      ecume.position.set((x1 + x2) / 2, 0.025, (z1 + z2) / 2);
-      ecume.rotation.y = Math.atan2(x2 - x1, z2 - z1);
-      groupeVille.add(ecume);
+    const propres = [ptsCote[0]];
+    for (let i = 1; i < ptsCote.length; i++) {
+      const prev = propres[propres.length - 1];
+      if (Math.hypot(ptsCote[i][0] - prev[0], ptsCote[i][1] - prev[1]) >= 0.35) {
+        propres.push(ptsCote[i]);
+      }
     }
+    if (propres.length >= 2) {
+      // Ruban continu à 3 bandes : sable (-0.7m), écume (0.25m), haut-fond turquoise (3.2m)
+      const sommets = [];
+      const couleurs = [];
+      const indices = [];
+      const n = propres.length;
+
+      for (let i = 0; i < n; i++) {
+        let nx = 0;
+        let nz = 0;
+        if (i > 0) {
+          const dx = propres[i][0] - propres[i - 1][0];
+          const dz = propres[i][1] - propres[i - 1][1];
+          const len = Math.hypot(dx, dz) || 1;
+          nx += -dz / len;
+          nz += dx / len;
+        }
+        if (i < n - 1) {
+          const dx = propres[i + 1][0] - propres[i][0];
+          const dz = propres[i + 1][1] - propres[i][1];
+          const len = Math.hypot(dx, dz) || 1;
+          nx += -dz / len;
+          nz += dx / len;
+        }
+        const nLen = Math.hypot(nx, nz) || 1;
+        const ux = nx / nLen;
+        const uz = nz / nLen;
+        const [px, pz] = propres[i];
+
+        // 0: bord terre/sable, 1: liseré d'écume, 2: eau peu profonde
+        sommets.push(
+          px - ux * 0.75, 0.036, pz - uz * 0.75,
+          px + ux * 0.35, 0.034, pz + uz * 0.35,
+          px + ux * 3.4, 0.028, pz + uz * 3.4
+        );
+        couleurs.push(
+          0.83, 0.76, 0.58,
+          0.88, 0.96, 1.0,
+          0.08, 0.58, 0.76
+        );
+
+        if (i < n - 1) {
+          const b0 = i * 3;
+          const b1 = (i + 1) * 3;
+          indices.push(b0, b1, b0 + 1, b0 + 1, b1, b1 + 1);
+          indices.push(b0 + 1, b1 + 1, b0 + 2, b0 + 2, b1 + 1, b1 + 2);
+        }
+      }
+
+      const geoRuban = new THREE.BufferGeometry();
+      geoRuban.setAttribute('position', new THREE.Float32BufferAttribute(sommets, 3));
+      geoRuban.setAttribute('color', new THREE.Float32BufferAttribute(couleurs, 3));
+      geoRuban.setIndex(indices);
+      const meshRuban = new THREE.Mesh(geoRuban, matRubanLittoral);
+      groupeVille.add(meshRuban);
+    }
+
     if (cIdx === 0 && !routesEtiquetees.has('__SEA_LABEL__')) {
       routesEtiquetees.add('__SEA_LABEL__');
       const midIdx = Math.floor(ptsCote.length / 2);

@@ -894,11 +894,6 @@ export default function App() {
         etat.userPulseRing.scale.set(s, s, 1);
       }
 
-      if (etat.waterMeshes.length > 0) {
-        const vagueY = 0.022 + Math.sin(maintenant * 0.002) * 0.006;
-        for (let i = 0; i < etat.waterMeshes.length; i++) etat.waterMeshes[i].position.y = vagueY;
-      }
-
       moteur.renderer.render(moteur.scene, moteur.camera);
     };
     idAnim = requestAnimationFrame(animer);
