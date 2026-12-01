@@ -50,6 +50,11 @@ export const THEMES_TYPOLOGIE = {
     planFill: 'rgba(14, 165, 233, 0.48)', planStroke: '#38bdf8',
     badgeClass: 'bg-sky-500/20 border-sky-400/40 text-sky-200'
   },
+  gare: {
+    facade: '#ffedd5', accent: '#ea580c', shopfront: '#f97316', roof: '#c2410c',
+    planFill: 'rgba(234, 88, 12, 0.58)', planStroke: '#fb923c',
+    badgeClass: 'bg-orange-500/25 border-orange-400/50 text-orange-200'
+  },
   mosque: {
     facade: '#ccfbf1', accent: '#0d9488', shopfront: '#14b8a6', roof: '#115e59',
     planFill: 'rgba(20, 184, 166, 0.52)', planStroke: '#2dd4bf',
@@ -157,7 +162,19 @@ export function classerTypologieBatiment(tags, niveaux, index) {
   const religion = (tags.religion || '').toLowerCase();
   const denomination = (tags.denomination || '').toLowerCase();
   const building = (tags.building || '').toLowerCase();
+  const railway = (tags.railway || '').toLowerCase();
   const nom = tags.name || '';
+  const texteSncf = `${nom} ${tags.operator || ''} ${tags.brand || ''} ${tags.network || ''}`;
+  const estBoutiqueSncf = Boolean(shop) || /\b(boutique|agence|billetterie|magasin|relais|relay)\b/i.test(nom);
+
+  if (
+    building === 'train_station' ||
+    ((railway === 'station' || railway === 'halt') && tags.station !== 'subway' && tags.station !== 'tram') ||
+    (tags.public_transport === 'station' && (tags.train === 'yes' || railway === 'station' || railway === 'halt')) ||
+    (/\bsncf\b/i.test(texteSncf) && !estBoutiqueSncf)
+  ) {
+    return { icon: '🚉', category: 'Gare', themeKey: 'gare', isMajor: true };
+  }
 
   if (amenity === 'place_of_worship' || ['mosque', 'church', 'cathedral', 'chapel'].includes(building)) {
     if (religion === 'muslim' || building === 'mosque' || /mosqu[ée]e|masjid|jamaa/i.test(nom)) {
@@ -227,6 +244,7 @@ export function classerTypologieBatiment(tags, niveaux, index) {
 // Retourne la clé canonique de badge typologique
 export function obtenirCleBadgeCanonique(icone, categorie) {
   const brut = `${icone || ''} ${categorie || ''}`.trim();
+  if (/\bgare\b|🚉/i.test(brut)) return '🚉 Gare';
   if (/mosqu[ée]e|masjid|🕌/i.test(brut)) return '🕌 Mosquée';
   if (/[ée]glise|cath[ée]drale|chapelle|⛪/i.test(brut)) return '⛪ Église';
   if (/hôpital|hopital|clinique|🏥/i.test(brut)) return '🏥 Hôpital';

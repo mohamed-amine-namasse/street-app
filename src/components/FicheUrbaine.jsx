@@ -180,9 +180,7 @@ export function FicheUrbaine({
 
   if (!visible) return null;
 
-  const materiaux = Array.isArray(styleQuartier?.materials) && styleQuartier.materials.length > 0
-    ? styleQuartier.materials
-    : ['Pierre de taille', 'Toiture Zinc'];
+  const materiaux = Array.isArray(styleQuartier?.materials) ? styleQuartier.materials : [];
 
   return (
     <aside className="panneau-rapport fixed top-28 sm:top-16 left-2.5 sm:left-auto right-2.5 sm:right-3 z-20 sm:w-80 glass-panel rounded-2xl p-3.5 sm:p-4 transition-all duration-300 max-h-[calc(100vh-17rem)] sm:max-h-[65vh] overflow-y-auto no-scrollbar pointer-events-auto">
@@ -316,9 +314,8 @@ export function FicheUrbaine({
                 key={libelle}
                 type="button"
                 onClick={() => gererClicBadge(libelle)}
-                className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border ${theme.badgeClass} ${
-                  actif ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
-                }`}
+                className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border ${theme.badgeClass} ${actif ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+                  }`}
               >
                 {libelle} ({count})
               </button>
@@ -328,9 +325,8 @@ export function FicheUrbaine({
             <button
               type="button"
               onClick={() => gererClicBadge('__TRAM__')}
-              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-sky-500/20 border-sky-400/40 text-sky-200 ${
-                cleBadgeSelectionnee === '__TRAM__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
-              }`}
+              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-sky-500/20 border-sky-400/40 text-sky-200 ${cleBadgeSelectionnee === '__TRAM__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+                }`}
             >
               🚊 Tram ({nbTrams}
               {nbTerminus ? ` dont ${nbTerminus} Terminus` : ''})
@@ -340,9 +336,8 @@ export function FicheUrbaine({
             <button
               type="button"
               onClick={() => gererClicBadge('__BUS__')}
-              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-emerald-500/20 border-emerald-400/40 text-emerald-200 ${
-                cleBadgeSelectionnee === '__BUS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
-              }`}
+              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-emerald-500/20 border-emerald-400/40 text-emerald-200 ${cleBadgeSelectionnee === '__BUS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+                }`}
             >
               🚌 Bus ({nbBus})
             </button>
@@ -351,9 +346,8 @@ export function FicheUrbaine({
             <button
               type="button"
               onClick={() => gererClicBadge('__MOUNTAINS__')}
-              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-stone-500/25 border-stone-400/45 text-stone-200 ${
-                cleBadgeSelectionnee === '__MOUNTAINS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
-              }`}
+              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-stone-500/25 border-stone-400/45 text-stone-200 ${cleBadgeSelectionnee === '__MOUNTAINS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+                }`}
             >
               ⛰️ Montagnes ({nbMontagnes})
             </button>
@@ -362,9 +356,8 @@ export function FicheUrbaine({
             <button
               type="button"
               onClick={() => gererClicBadge('__TUNNELS__')}
-              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-purple-500/25 border-purple-400/45 text-purple-200 ${
-                cleBadgeSelectionnee === '__TUNNELS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
-              }`}
+              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-purple-500/25 border-purple-400/45 text-purple-200 ${cleBadgeSelectionnee === '__TUNNELS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+                }`}
             >
               🚇 Tunnels ({nbTunnels})
             </button>
@@ -373,9 +366,8 @@ export function FicheUrbaine({
             <button
               type="button"
               onClick={() => gererClicBadge('__TRAINS__')}
-              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-orange-500/25 border-orange-400/45 text-orange-200 ${
-                cleBadgeSelectionnee === '__TRAINS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
-              }`}
+              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-orange-500/25 border-orange-400/45 text-orange-200 ${cleBadgeSelectionnee === '__TRAINS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+                }`}
             >
               🚉 Gares ({nbGares})
             </button>
@@ -384,9 +376,8 @@ export function FicheUrbaine({
             <button
               type="button"
               onClick={() => gererClicBadge('__AIRPORTS__')}
-              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-cyan-500/25 border-cyan-400/45 text-cyan-200 ${
-                cleBadgeSelectionnee === '__AIRPORTS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
-              }`}
+              className={`cursor-pointer hover:brightness-125 active:scale-95 transition text-[10px] font-mono-tech px-2 py-0.5 rounded border bg-cyan-500/25 border-cyan-400/45 text-cyan-200 ${cleBadgeSelectionnee === '__AIRPORTS__' ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+                }`}
             >
               ✈️ Aéroports ({nbAeroports})
             </button>
@@ -456,16 +447,18 @@ export function FicheUrbaine({
         )}
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {materiaux.map(mat => (
-          <span
-            key={mat}
-            className="text-[10px] font-mono-tech px-2 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-300"
-          >
-            {mat}
-          </span>
-        ))}
-      </div>
+      {materiaux.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {materiaux.map(mat => (
+            <span
+              key={mat}
+              className="text-[10px] font-mono-tech px-2 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-300"
+            >
+              {mat}
+            </span>
+          ))}
+        </div>
+      )}
     </aside>
   );
 }

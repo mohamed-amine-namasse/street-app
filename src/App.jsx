@@ -534,7 +534,6 @@ export default function App() {
             floorsLabel: villeCache.styleData?.avgFloors || `R+${villeCache.district.avgLevels || 4}`,
             dpeScore: villeCache.styleData?.dpeClass || 'Classe D',
             summary: `Carte restaurée depuis IndexedDB (${villeCache.district.buildings.length} bâtiments).`,
-            materials: ['Pierre calcaire', 'Toiture Zinc', 'Vitrines RDC'],
             ...(villeCache.styleData || {})
           };
           etat.lastStyleData = styleCache;
@@ -607,8 +606,7 @@ export default function App() {
           locationStyle: communeInitiale,
           floorsLabel: `R+${quartier.avgLevels}`,
           dpeScore: 'Classe D',
-          summary: `Tronçon urbain comprenant ${quartier.buildings.length} bâtiments détectés, des commerces en rez-de-chaussée et la voirie associée.`,
-          materials: ['Pierre calcaire', 'Toiture Zinc', 'Vitrines RDC']
+          summary: `Tronçon urbain comprenant ${quartier.buildings.length} bâtiments détectés, des commerces en rez-de-chaussée et la voirie associée.`
         };
         etat.lastStyleData = donneesDefaut;
 

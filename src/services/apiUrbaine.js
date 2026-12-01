@@ -8,7 +8,8 @@ import {
   assemblerSegmentsEnAnneaux,
   batimentChevaucheTram,
   deprojeterLocalVersGeo,
-  projeterGeoVersLocal
+  projeterGeoVersLocal,
+  segmentsSeCroisent2D
 } from '../utils/geometrieGeo.js';
 
 const SERVEURS_OVERPASS = [
@@ -216,6 +217,7 @@ export async function recupererQuartierOSM(
     way["highway"~"^(trunk|primary|secondary|tertiary|residential|unclassified|pedestrian)$"]${filtreZone};
     way["tunnel"]["tunnel"!="no"]${filtreZone};
     way["railway"="tram"]${filtreZone};
+    way["railway"~"^(station|halt)$"]${filtreZone};
     way["aeroway"~"^(runway|aerodrome|terminal)$"]${filtreZone};
     way["natural"="coastline"]${filtreZone};
     way["natural"~"^(ridge|cliff)$"]${filtreZone};
@@ -223,6 +225,7 @@ export async function recupererQuartierOSM(
     relation["natural"="water"]["water"~"^(sea|ocean)$"]${filtreZone};
     relation["boundary"="administrative"]["admin_level"="8"]${filtreZone};
     node["railway"~"^(tram_stop|station|halt)$"]${filtreZone};
+    node["public_transport"="station"]${filtreZone};
     node["aeroway"~"^(aerodrome|terminal|helipad)$"]${filtreZone};
     node["highway"="bus_stop"]${filtreZone};
     node["natural"="tree"]${filtreZone};
@@ -247,15 +250,40 @@ export async function recupererQuartierOSM(
   const airports = [];
   const trees = [];
   const mountains = [];
+  const garesExistantes = dernierQuartier?.trainStations || [];
+  const estGareFerroviaire = tags => {
+    const nom = tags.name || '';
+    const estBoutique = Boolean(tags.shop) || /\b(boutique|agence|billetterie|magasin|relais|relay)\b/i.test(nom);
+    const estMetroOuTram =
+      tags.station === 'subway' || tags.subway === 'yes' || tags.station === 'tram' || tags.railway === 'tram_stop';
+    if (estMetroOuTram) return false;
+    if (tags.building === 'train_station') return true;
+    if (tags.railway === 'station' || tags.railway === 'halt') return true;
+    if (tags.public_transport === 'station' && (tags.train === 'yes' || /\bgare\b/i.test(nom))) return true;
+    return !estBoutique && /\bsncf\b/i.test(`${nom} ${tags.operator || ''} ${tags.brand || ''} ${tags.network || ''}`);
+  };
+  const ajouterGareUnique = (id, x, z, nom) => {
+    const dejaPresente =
+      trainStations.some(g => Math.hypot(g.x - x, g.z - z) < 35) ||
+      garesExistantes.some(g => Math.hypot(g.x - x, g.z - z) < 35);
+    if (!dejaPresente) {
+      trainStations.push({ id, x, z, name: nom || 'Gare' });
+    }
+  };
 
   (data.elements || []).forEach(el => {
     if (el.type !== 'node') return;
     const [px, pz] = projeterGeoVersLocal(el.lat, el.lon, refOrigine);
     const tags = el.tags || {};
+    const estGare = estGareFerroviaire(tags);
 
-    if (tags.railway === 'tram_stop' || tags.railway === 'station' || tags.railway === 'halt') {
+    if (estGare || tags.railway === 'tram_stop' || tags.railway === 'station' || tags.railway === 'halt') {
       if (idsOsm.has(`n_${el.id}`)) return;
       idsOsm.add(`n_${el.id}`);
+      if (estGare) {
+        ajouterGareUnique(el.id, px, pz, tags.name || 'Gare');
+        return;
+      }
       const estTram =
         tags.railway === 'tram_stop' ||
         tags.station === 'tram' ||
@@ -267,7 +295,7 @@ export async function recupererQuartierOSM(
         const isTerm = tags.terminus === 'yes' || /terminus/i.test(tags.name || '');
         arretsTramBruts.push({ id: el.id, x: px, z: pz, name: tags.name || 'Station Tram', isTerminus: isTerm });
       } else if (!estMetro) {
-        trainStations.push({ id: el.id, x: px, z: pz, name: tags.name || 'Gare' });
+        ajouterGareUnique(el.id, px, pz, tags.name || 'Gare');
       }
     } else if (tags.aeroway === 'aerodrome' || tags.aeroway === 'terminal' || tags.aeroway === 'helipad') {
       if (idsOsm.has(`n_${el.id}`)) return;
@@ -398,6 +426,10 @@ export async function recupererQuartierOSM(
       cx /= pts.length;
       cz /= pts.length;
 
+      if (estGareFerroviaire(tags)) {
+        ajouterGareUnique(el.id, cx, cz, tags.name || 'Gare');
+      }
+
       let label = tags.name ? `${typo.icon} ${tags.name}` : typo.themeKey === 'pharmacy' ? '✚ Pharmacie' : '';
       let subLabel = tags.name || typo.themeKey === 'pharmacy' ? typo.category.toUpperCase() : '';
       let isPoi = Boolean((tags.name || typo.themeKey === 'pharmacy') && typo.isMajor);
@@ -417,9 +449,11 @@ export async function recupererQuartierOSM(
         });
       }
 
-      const poisProches = noeudsNommes
-        .filter(n => !n.assigned && estPointProcheOuDansPolygone(n.x, n.z, pts, 1.45))
-        .sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
+      const poisProches = typo.themeKey === 'gare'
+        ? []
+        : noeudsNommes
+            .filter(n => !n.assigned && estPointProcheOuDansPolygone(n.x, n.z, pts, 1.45))
+            .sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
 
       poisProches.forEach(n => {
         n.assigned = true;
@@ -529,6 +563,12 @@ export async function recupererQuartierOSM(
     } else if (tags.natural === 'water' && (tags.water === 'sea' || tags.water === 'ocean')) {
       idsOsm.add(`w_${el.id}`);
       if (pts.length >= 3) waterPolygons.push({ pts, isSea: true });
+    } else if (estGareFerroviaire(tags)) {
+      idsOsm.add(`w_${el.id}`);
+      let sx = 0;
+      let sz = 0;
+      pts.forEach(([px, pz]) => { sx += px; sz += pz; });
+      ajouterGareUnique(el.id, sx / pts.length, sz / pts.length, tags.name || 'Gare');
     }
   });
 
@@ -567,6 +607,27 @@ export async function recupererQuartierOSM(
 
   const coastlines = [];
   if (rawCoastlines.length > 0) {
+    // Points de repère terrestres (bâtiments et routes) pour garantir que la mer reste côté large
+    const pointsTerre = [];
+    for (let i = 0; i < buildings.length; i++) {
+      const fp = buildings[i].footprint;
+      if (!fp || fp.length === 0) continue;
+      let sx = 0;
+      let sz = 0;
+      for (let j = 0; j < fp.length; j++) {
+        sx += fp[j][0];
+        sz += fp[j][1];
+      }
+      pointsTerre.push([sx / fp.length, sz / fp.length]);
+    }
+    for (let i = 0; i < roads.length; i++) {
+      const rPts = roads[i].pts;
+      if (!rPts || rPts.length === 0) continue;
+      for (let j = 0; j < rPts.length; j += 2) {
+        pointsTerre.push(rPts[j]);
+      }
+    }
+
     const restants = rawCoastlines.map(seg => seg.slice());
     while (restants.length > 0) {
       let chaine = restants.shift();
@@ -589,9 +650,42 @@ export async function recupererQuartierOSM(
           break;
         }
       }
-      coastlines.push(chaine);
 
       if (chaine.length >= 2) {
+        // Vérifie si le côté droit (-dz, dx) pointe bien vers la mer et non vers les bâtiments/routes
+        if (pointsTerre.length > 0) {
+          let scoreDroite = 0;
+          let scoreGauche = 0;
+          const pasSonde = Math.max(1, Math.floor(chaine.length / 12));
+          for (let i = 0; i < chaine.length - 1; i += pasSonde) {
+            const dx = chaine[i + 1][0] - chaine[i][0];
+            const dz = chaine[i + 1][1] - chaine[i][1];
+            const len = Math.hypot(dx, dz);
+            if (len < 0.2) continue;
+            const ux = -dz / len;
+            const uz = dx / len;
+            const mx = (chaine[i][0] + chaine[i + 1][0]) * 0.5;
+            const mz = (chaine[i][1] + chaine[i + 1][1]) * 0.5;
+            for (const distSonde of [14, 34, 65]) {
+              const rx = mx + ux * distSonde;
+              const rz = mz + uz * distSonde;
+              const lx = mx - ux * distSonde;
+              const lz = mz - uz * distSonde;
+              for (let k = 0; k < pointsTerre.length; k++) {
+                const tx = pointsTerre[k][0];
+                const tz = pointsTerre[k][1];
+                if (Math.hypot(tx - rx, tz - rz) < 18) scoreDroite += 1;
+                if (Math.hypot(tx - lx, tz - lz) < 18) scoreGauche += 1;
+              }
+            }
+          }
+          if (scoreDroite > scoreGauche) {
+            chaine = chaine.slice().reverse();
+          }
+        }
+
+        coastlines.push(chaine);
+
         const pointsPropres = [chaine[0]];
         for (let i = 1; i < chaine.length; i++) {
           const prev = pointsPropres[pointsPropres.length - 1];
@@ -601,8 +695,10 @@ export async function recupererQuartierOSM(
         }
         if (pointsPropres.length >= 2) {
           const profondeurMer = 240;
-          const pointsLarge = [];
           const n = pointsPropres.length;
+          const normales = [];
+          const distances = [];
+
           for (let i = 0; i < n; i++) {
             let nx = 0;
             let nz = 0;
@@ -634,17 +730,95 @@ export async function recupererQuartierOSM(
             const ux = nx / normLen;
             const uz = nz / normLen;
             const dot = Math.max(0.45, ux * nxRef + uz * nzRef);
-            const distOffset = Math.min(profondeurMer * 1.8, profondeurMer / dot);
-            pointsLarge.push([
-              pointsPropres[i][0] + ux * distOffset,
-              pointsPropres[i][1] + uz * distOffset
-            ]);
+            let distMax = Math.min(profondeurMer * 1.6, profondeurMer / dot);
+
+            // Empêche l'extrusion de traverser une presqu'île, un quai ou un bassin jusqu'aux bâtiments
+            const px = pointsPropres[i][0];
+            const pz = pointsPropres[i][1];
+            for (let k = 0; k < pointsTerre.length; k++) {
+              const vx = pointsTerre[k][0] - px;
+              const vz = pointsTerre[k][1] - pz;
+              const proj = vx * ux + vz * uz;
+              if (proj > 2 && proj < distMax) {
+                const perp = Math.abs(vx * -uz + vz * ux);
+                if (perp < 12) {
+                  distMax = Math.max(2, proj - 4);
+                }
+              }
+            }
+            normales.push([ux, uz]);
+            distances.push(distMax);
           }
-          waterPolygons.push({
-            pts: [...pointsPropres, ...pointsLarge.reverse()],
-            isSea: true
-          });
+
+          // Empêche l'extrusion de traverser un autre trait de côte (bordure blanche)
+          const toutesCotes = coastlines;
+          for (let i = 0; i < n; i++) {
+            const px = pointsPropres[i][0];
+            const pz = pointsPropres[i][1];
+            const [ux, uz] = normales[i];
+            const lx = px + ux * distances[i];
+            const lz = pz + uz * distances[i];
+            for (let c = 0; c < toutesCotes.length; c++) {
+              const cote = toutesCotes[c];
+              for (let s = 0; s < cote.length - 1; s++) {
+                if (cote === chaine && (s === i || s === i - 1)) continue;
+                const [ax, az] = cote[s];
+                const [bx, bz] = cote[s + 1];
+                if (segmentsSeCroisent2D(px, pz, lx, lz, ax, az, bx, bz)) {
+                  const mx = (ax + bx) * 0.5 - px;
+                  const mz = (az + bz) * 0.5 - pz;
+                  const dCote = mx * ux + mz * uz;
+                  if (dCote > 1) {
+                    distances[i] = Math.min(distances[i], Math.max(1, dCote - 1));
+                  }
+                }
+              }
+            }
+          }
+
+          // Évite tout croisement de normales dans les baies concaves serrées
+          for (let pass = 0; pass < 3; pass++) {
+            for (let i = 0; i < n - 1; i++) {
+              const p1 = pointsPropres[i];
+              const p2 = pointsPropres[i + 1];
+              const l1 = [p1[0] + normales[i][0] * distances[i], p1[1] + normales[i][1] * distances[i]];
+              const l2 = [p2[0] + normales[i + 1][0] * distances[i + 1], p2[1] + normales[i + 1][1] * distances[i + 1]];
+              const croise =
+                segmentsSeCroisent2D(p1[0], p1[1], l1[0], l1[1], p2[0], p2[1], l2[0], l2[1]) ||
+                (l2[0] - l1[0]) * (p2[0] - p1[0]) + (l2[1] - l1[1]) * (p2[1] - p1[1]) < 0;
+              if (croise) {
+                distances[i] *= 0.45;
+                distances[i + 1] *= 0.45;
+              }
+            }
+          }
+
+          const pointsLarge = pointsPropres.map((p, i) => [
+            p[0] + normales[i][0] * distances[i],
+            p[1] + normales[i][1] * distances[i]
+          ]);
+
+          // Un quad jointif par segment : impossible pour la triangulation de déborder côté terre
+          for (let i = 0; i < n - 1; i++) {
+            const p1 = pointsPropres[i];
+            const p2 = pointsPropres[i + 1];
+            const l1 = pointsLarge[i];
+            const l2 = pointsLarge[i + 1];
+            const dx = p2[0] - p1[0];
+            const dz = p2[1] - p1[1];
+            const nx = -dz;
+            const nz = dx;
+            // Vérifie que l1 et l2 restent strictement du côté mer de [p1, p2]
+            if ((l1[0] - p1[0]) * nx + (l1[1] - p1[1]) * nz <= 0) continue;
+            if ((l2[0] - p2[0]) * nx + (l2[1] - p2[1]) * nz <= 0) continue;
+            waterPolygons.push({
+              pts: [p1, p2, l2, l1],
+              isSea: true
+            });
+          }
         }
+      } else {
+        coastlines.push(chaine);
       }
     }
   }
@@ -687,8 +861,7 @@ export async function analyserQuartierAvecGemini(requete, geo, quartier, cleApi 
     dpeScore: 'Classe D',
     fiberSummary: 'FTTH 2 Gbit/s',
     fiberRatio: 0.92,
-    summary: `Tronçon urbain comprenant ${quartier.buildings.length} bâtiments détectés, des commerces en rez-de-chaussée et une desserte transports en commun.`,
-    materials: ['Pierre calcaire', 'Toiture Zinc', 'Vitrines RDC']
+    summary: `Tronçon urbain comprenant ${quartier.buildings.length} bâtiments détectés, des commerces en rez-de-chaussée et une desserte transports en commun.`
   };
 
   if (!cleApi) return defaut;
