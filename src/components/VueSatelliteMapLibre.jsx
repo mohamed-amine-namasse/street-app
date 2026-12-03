@@ -3,7 +3,7 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { getVectorDrape, prepareMapLibre, resolveSource, Tiles3DMeshLayer } from '@bitruvius/sdk-maplibre';
 import { BORNES_PARIS } from '../services/transportsParis.js';
-import { recupererLieuxGeoapify, recupererLieuxGooglePlaces } from '../services/apiUrbaine.js';
+import { recupererLieuxGooglePlaces } from '../services/apiUrbaine.js';
 import {
   assurerCouchesItineraire,
   assurerCouchesReseauFerre,
@@ -16,16 +16,8 @@ const CLE_STORAGE_CESIUM_TOKEN = 'urbanscan_cesium_ion_token';
 const CLE_STORAGE_CESIUM_ASSET = 'urbanscan_cesium_asset_id';
 const CLE_STORAGE_GOOGLE_TILES = 'urbanscan_google_map_tiles_key';
 const CLE_STORAGE_GOOGLE_PLACES = 'urbanscan_google_places_key';
-const CLE_STORAGE_GEOAPIFY = 'urbanscan_geoapify_key';
 const CLE_STORAGE_URL_TILES = 'urbanscan_bitruvius_tileset_url';
-
-function obtenirStyleCarte(cleGeo) {
-  const cle = (cleGeo || '').trim();
-  if (cle) {
-    return `https://maps.geoapify.com/v1/styles/osm-bright/style.json?apiKey=${encodeURIComponent(cle)}`;
-  }
-  return 'https://tiles.openfreemap.org/styles/liberty';
-}
+const STYLE_CARTE_OPENFREEMAP = 'https://tiles.openfreemap.org/styles/liberty';
 
 // Vue 3D propulsée par MapLibre GL JS + Cesium ion / Bitruvius SDK (@bitruvius/sdk-maplibre)
 export function VueSatelliteMapLibre({
@@ -74,9 +66,6 @@ export function VueSatelliteMapLibre({
   const [cleGooglePlaces, setCleGooglePlaces] = useState(
     () => import.meta.env.VITE_GOOGLE_PLACES_KEY || localStorage.getItem(CLE_STORAGE_GOOGLE_PLACES) || ''
   );
-  const [cleGeoapify, setCleGeoapify] = useState(
-    () => import.meta.env.VITE_GEOAPIFY_API_KEY || localStorage.getItem(CLE_STORAGE_GEOAPIFY) || ''
-  );
   const [cesiumToken, setCesiumToken] = useState(
     () => import.meta.env.VITE_CESIUM_ION_TOKEN || localStorage.getItem(CLE_STORAGE_CESIUM_TOKEN) || ''
   );
@@ -117,7 +106,7 @@ export function VueSatelliteMapLibre({
 
       const carte = new maplibregl.Map({
         container: conteneurRef.current,
-        style: obtenirStyleCarte(cleGeoapify),
+        style: STYLE_CARTE_OPENFREEMAP,
         center: [geoCentre.lon, geoCentre.lat],
         zoom: 16.2,
         minZoom: 11.5,
@@ -517,23 +506,6 @@ export function VueSatelliteMapLibre({
     };
   }, [cleGooglePlaces, cleGoogle, geoCentre, origineGeo, onAjouterLieuxGoogle]);
 
-  // Collecte automatique des lieux Geoapify (gratuit sans CB) si une clé Geoapify est renseignée
-  useEffect(() => {
-    const cleGeo = cleGeoapify.trim();
-    if (!cleGeo || !origineGeo || !geoCentre || !onAjouterLieuxGoogle) return;
-    let annule = false;
-    const timer = setTimeout(async () => {
-      const bloc = await recupererLieuxGeoapify(geoCentre.lat, geoCentre.lon, origineGeo, cleGeo, 650);
-      if (!annule && bloc && (bloc.buildings.length > 0 || bloc.trainStations.length > 0)) {
-        onAjouterLieuxGoogle(bloc);
-      }
-    }, 400);
-    return () => {
-      annule = true;
-      clearTimeout(timer);
-    };
-  }, [cleGeoapify, geoCentre, origineGeo, onAjouterLieuxGoogle]);
-
   // Met à jour l'itinéraire et recadre la vue principale
   useEffect(() => {
     itineraireActifRef.current = itineraireActif;
@@ -555,13 +527,11 @@ export function VueSatelliteMapLibre({
     const assetIon = cesiumAssetId.trim() || '2275207';
     const cleTiles = cleGoogle.trim();
     const clePlaces = cleGooglePlaces.trim();
-    const cleGeo = cleGeoapify.trim();
     const urlPropre = urlTilesetPerso.trim();
     localStorage.setItem(CLE_STORAGE_CESIUM_TOKEN, tokenIon);
     localStorage.setItem(CLE_STORAGE_CESIUM_ASSET, assetIon);
     localStorage.setItem(CLE_STORAGE_GOOGLE_TILES, cleTiles);
     localStorage.setItem(CLE_STORAGE_GOOGLE_PLACES, clePlaces);
-    localStorage.setItem(CLE_STORAGE_GEOAPIFY, cleGeo);
     localStorage.setItem(CLE_STORAGE_URL_TILES, urlPropre);
     const urlFinale = cleTiles
       ? `https://tile.googleapis.com/v1/3dtiles/root.json?key=${encodeURIComponent(cleTiles)}`
@@ -572,13 +542,7 @@ export function VueSatelliteMapLibre({
       assetIdCesium: assetIon,
       centre: geoCentre
     });
-    if (cleGeo) {
-      if (carteRef.current) {
-        cartePreteRef.current = false;
-        carteRef.current.setStyle(obtenirStyleCarte(cleGeo));
-      }
-      if (!tokenIon && onToast) onToast('📍 Geoapify 3D & lieux activés');
-    } else if (!tokenIon && (clePlaces || cleTiles)) {
+    if (!tokenIon && (clePlaces || cleTiles)) {
       if (onToast) onToast('📍 Collecte des lieux Google Maps activée');
     }
     setPanneauConfigOuvert(false);
@@ -596,7 +560,7 @@ export function VueSatelliteMapLibre({
             onClick={() => setPanneauConfigOuvert(v => !v)}
             aria-expanded={panneauConfigOuvert}
             className="glass-panel rounded-xl px-2.5 py-1.5 text-[11px] font-mono-tech text-sky-200 border border-sky-400/40 hover:bg-sky-500/20 active:scale-95 transition flex items-center gap-1.5"
-            title="Configurer Cesium ion 3D, Geoapify Places (gratuit) et Google Places"
+            title="Configurer Cesium ion 3D et Google Places"
           >
             <span>⚙️</span>
             <span>
@@ -604,11 +568,9 @@ export function VueSatelliteMapLibre({
                 ? 'Cesium ion 3D ON'
                 : sourceActive === 'bitruvius'
                   ? '3D Tiles ON'
-                  : cleGeoapify.trim()
-                    ? 'Geoapify ON'
-                    : cleGooglePlaces.trim()
-                      ? 'Google Places ON'
-                      : 'Cesium / APIs 3D'}
+                  : cleGooglePlaces.trim()
+                    ? 'Google Places ON'
+                    : 'Cesium / APIs 3D'}
             </span>
           </button>
         </div>
@@ -621,7 +583,7 @@ export function VueSatelliteMapLibre({
           >
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono-tech uppercase tracking-wider text-sky-300">
-                Cesium ion • Geoapify • 3D Tiles
+                Cesium ion • Google • 3D Tiles
               </span>
               <button
                 type="button"
@@ -664,19 +626,6 @@ export function VueSatelliteMapLibre({
                   Google 3D
                 </button>
               </div>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-mono-tech text-emerald-300 mb-1">
-                Clé Geoapify Places (3 000 req/j gratuit sans CB)
-              </label>
-              <input
-                type="password"
-                value={cleGeoapify}
-                onChange={e => setCleGeoapify(e.target.value)}
-                placeholder="Clé Geoapify..."
-                className="w-full bg-slate-950/90 border border-emerald-400/30 focus:border-emerald-400/70 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none"
-              />
             </div>
 
             <div>
@@ -726,13 +675,11 @@ export function VueSatelliteMapLibre({
                   setCesiumAssetId('2275207');
                   setCleGoogle('');
                   setCleGooglePlaces('');
-                  setCleGeoapify('');
                   setUrlTilesetPerso('');
                   localStorage.removeItem(CLE_STORAGE_CESIUM_TOKEN);
                   localStorage.removeItem(CLE_STORAGE_CESIUM_ASSET);
                   localStorage.removeItem(CLE_STORAGE_GOOGLE_TILES);
                   localStorage.removeItem(CLE_STORAGE_GOOGLE_PLACES);
-                  localStorage.removeItem(CLE_STORAGE_GEOAPIFY);
                   localStorage.removeItem(CLE_STORAGE_URL_TILES);
                   chargerCoucheBitruvius(carteRef.current, {});
                   setPanneauConfigOuvert(false);

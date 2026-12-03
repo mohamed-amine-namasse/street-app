@@ -59,7 +59,6 @@ Dans [`src/services/transportsParis.js`](src/services/transportsParis.js), l'app
 Dans [`src/services/itineraireApi.js`](src/services/itineraireApi.js) :
 - **OSRM (`router.project-osrm.org`)** : calcul gratuit sans clé des trajets **Marche** (`foot`), **Vélo** (`bike`) et **Voiture** (`driving`) sur le réseau OpenStreetMap, avec ajustement réaliste des durées piéton/vélo.
 - **Photon (`photon.komoot.io`) & Nominatim (`nominatim.openstreetmap.org`)** : autocomplétion des adresses en complément des stations locales.
-- **Geoapify** *(optionnel)* : utilisé uniquement si une clé est configurée côté navigateur pour l'autocomplétion ou le routage.
 
 ### 3. Géocodage et données urbaines OpenStreetMap
 Dans [`src/services/apiUrbaine.js`](src/services/apiUrbaine.js) :

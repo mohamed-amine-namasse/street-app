@@ -1,17 +1,5 @@
-// Service de calcul d'itinéraire multimodal (Transports IDFM, Marche, Vélo, Voiture) et autocomplétion Paris
+// Service de calcul d'itinéraire multimodal (Transports IDFM, Marche, Vélo, Voiture) et autocomplétion
 import { calculerItineraireTransportCommun, obtenirStationsInitialesParis } from './transportsParis.js';
-
-const CLE_STORAGE_GEOAPIFY = 'urbanscan_geoapify_key';
-
-function obtenirCleGeoapify() {
-  const envCle = (import.meta.env.VITE_GEOAPIFY_API_KEY || '').trim();
-  if (envCle) return envCle;
-  try {
-    return (localStorage.getItem(CLE_STORAGE_GEOAPIFY) || '').trim();
-  } catch {
-    return '';
-  }
-}
 
 // Formate une distance en mètres ou kilomètres pour l'affichage
 export function formaterDistance(metres) {
@@ -30,7 +18,7 @@ export function formaterDuree(secondes) {
   return mins > 0 ? `${heures} h ${mins} min` : `${heures} h`;
 }
 
-// Suggère d'abord les stations de transport parisiennes puis les adresses (Geoapify / Photon / Nominatim)
+// Suggère d'abord les stations de transport parisiennes puis les adresses (Photon / Nominatim)
 export async function suggererAdresses(requete, biaisGeo = null, stationsConnues = []) {
   const texteBrut = (requete || '').trim();
   if (texteBrut.length < 2) return [];
@@ -54,39 +42,6 @@ export async function suggererAdresses(requete, biaisGeo = null, stationsConnues
     }));
 
   const texte = texteBrut;
-
-  const cle = obtenirCleGeoapify();
-  if (cle) {
-    try {
-      const biais =
-        biaisGeo && typeof biaisGeo.lat === 'number' && typeof biaisGeo.lon === 'number'
-          ? `&bias=proximity:${biaisGeo.lon},${biaisGeo.lat}`
-          : '&bias=proximity:2.3522,48.8566';
-      const url = `https://api.geoapify.com/v1/geocode/autocomplete?text=${encodeURIComponent(texte)}&filter=rect:1.44,48.12,3.56,49.25&lang=fr&limit=5${biais}&apiKey=${encodeURIComponent(cle)}`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        const features = data?.features || [];
-        if (features.length > 0) {
-          return [...correspondancesStations, ...features.map((f, idx) => {
-            const p = f.properties || {};
-            const [lon, lat] = f.geometry?.coordinates || [p.lon, p.lat];
-            const libelle = p.address_line1 || p.name || p.formatted || texte;
-            const sousTitre = p.address_line2 || [p.city, p.country].filter(Boolean).join(', ');
-            return {
-              id: p.place_id || `geoapify-${idx}`,
-              libelle,
-              sousTitre,
-              lat: Number(lat),
-              lon: Number(lon)
-            };
-          })].slice(0, 6);
-        }
-      }
-    } catch {
-      /* repli sur Photon */
-    }
-  }
 
   try {
     const biaisPhoton =
@@ -188,64 +143,7 @@ export async function calculerItineraire({ depart, arrivee, mode = 'transport', 
 
   const couleurMode = mode === 'marche' ? '#38bdf8' : mode === 'velo' ? '#10b981' : '#4285F4';
   const iconeMode = mode === 'marche' ? '🚶' : mode === 'velo' ? '🚲' : '🚗';
-  const modeGeoapify = mode === 'marche' ? 'walk' : mode === 'velo' ? 'bicycle' : 'drive';
   const profilOsrm = mode === 'marche' ? 'foot' : mode === 'velo' ? 'bike' : 'driving';
-  const cle = obtenirCleGeoapify();
-
-  if (cle) {
-    try {
-      const url = `https://api.geoapify.com/v1/routing?waypoints=${depart.lat},${depart.lon}|${arrivee.lat},${arrivee.lon}&mode=${modeGeoapify}&lang=fr&details=instruction_details&apiKey=${encodeURIComponent(cle)}`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        const feat = data?.features?.[0];
-        if (feat && feat.geometry) {
-          const props = feat.properties || {};
-          const coordsBrutes =
-            feat.geometry.type === 'MultiLineString'
-              ? feat.geometry.coordinates.flat()
-              : feat.geometry.coordinates;
-
-          const etapes = [];
-          (props.legs || []).forEach((leg, legIdx) => {
-            (leg.steps || []).forEach((step, stepIdx) => {
-              const texte = step.instruction?.text || 'Continuer';
-              const idxDebut = typeof step.from_index === 'number' ? step.from_index : 0;
-              const pointEtape = coordsBrutes[idxDebut] || [depart.lon, depart.lat];
-              etapes.push({
-                id: `step-${legIdx}-${stepIdx}`,
-                icone: iconeMode,
-                instruction: texte,
-                distanceMetres: Number(step.distance) || 0,
-                dureeSecondes: Number(step.time) || 0,
-                coordonnees: { lon: pointEtape[0], lat: pointEtape[1] }
-              });
-            });
-          });
-
-          return {
-            source: 'Geoapify',
-            mode,
-            distanceMetres: Number(props.distance) || 0,
-            dureeSecondes: Number(props.time) || 0,
-            geometrie: {
-              type: 'Feature',
-              properties: { mode, couleur: couleurMode, pointille: mode === 'marche' },
-              geometry: {
-                type: 'LineString',
-                coordinates: coordsBrutes
-              }
-            },
-            etapes,
-            depart,
-            arrivee
-          };
-        }
-      }
-    } catch {
-      /* repli sur OSRM */
-    }
-  }
 
   const urlOsrm = `https://router.project-osrm.org/route/v1/${profilOsrm}/${depart.lon},${depart.lat};${arrivee.lon},${arrivee.lat}?overview=full&geometries=geojson&steps=true`;
   const resOsrm = await fetch(urlOsrm);
