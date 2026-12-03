@@ -1,0 +1,27 @@
+# Nom de votre projet
+
+Brève description en deux phrases de ce que fait l’application et pour qui.
+
+## Stack technique
+- Piste choisie : Node.js + HTML + CSS + JS (Vite)  
+- Modules Node utilisés : `axios`, `vite` (ou `astro`, `react`, `tailwindcss`)
+- Suivi de projet (Kanban) : <lien GitHub Projects / Trello>
+
+## Livrables présents dans ce dépôt
+1. Idée du projet (rédigée à la main, sans IA) : `docs/presentation-idee.md`
+2. Wireframes papier / maquette : `docs/wireframes/`
+3. Design System : `docs/design-system/`
+4. Skills IA : `.agent/skills/`
+5. Code source : `src/`
+
+## Installation et lancement en local
+```bash
+npm install
+npm run dev
+```
+
+## API externe utilisée et fonctionnement
+- Endpoint interrogé : `https://geo.api.gouv.fr/communes`
+- Méthode et paramètres : `GET` avec `nom` et `boost=population`
+- Données exploitées : `nom`, `codesPostaux`, `population`
+- Gestion des erreurs : bloc `try / catch / finally` dans `src/api/client.js`

@@ -1,75 +1,40 @@
-# PARIS TRANSIT 3D — Street App
+# Paris Transit 3D — Street App
 
-Application web interactive (sans serveur Node.js) permettant d'explorer le réseau ferré d'**Île-de-France** (**Métro**, **RER / Train**, **Tram**) en vue **3D satellite/bâtiments** et sur un **plan 2D interactif**, avec recherche par autocomplétion GPS et calcul d'itinéraires multimodaux.
+Application web interactive sans serveur Node.js permettant d'explorer le réseau ferré d'Île-de-France (Métro, RER / Train, Tram) en vue 3D et sur un plan 2D. Elle s'adresse aux usagers des transports franciliens, piétons et cyclistes pour localiser les stations par autocomplétion GPS et calculer des itinéraires multimodaux.
 
----
+## Stack technique
+- Piste choisie : React + Vite + Tailwind CSS (sans serveur Node.js)
+- Modules Node utilisés : `react`, `react-dom`, `vite`, `@tailwindcss/vite`, `maplibre-gl`, `@bitruvius/sdk-maplibre`
 
-## Guide d'installation
+## Livrables présents dans ce dépôt
+1. Idée du projet (rédigée à la main, sans IA) : `docs/presentation-idee.md`
+2. Wireframes papier / maquette : `docs/wireframes/`
+3. Design System : `docs/design-system/`
+4. Skills IA : `.agent/skills/`
+5. Code source : `src/`
 
-### Prérequis
-- **Node.js** (version 18 ou supérieure recommandée)
-- **npm** (inclus avec Node.js)
-
-### 1. Installer les dépendances
+## Installation et lancement en local
 ```bash
 npm install
-```
-
-### 2. Lancer l'application en développement
-```bash
 npm run dev
 ```
-Ouvrez ensuite l'URL affichée dans le terminal (par défaut `http://localhost:5173`).
 
-### 3. Autres commandes utiles
+Autres commandes utiles :
 ```bash
-# Vérifier le code avec ESLint
 npm run lint
-
-# Générer le build de production dans dist/
 npm run build
-
-# Prévisualiser le build de production
 npm run preview
 ```
 
----
+## API externe utilisée et fonctionnement
+- Endpoints interrogés :
+  - `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/emplacement-des-gares-idf/exports/geojson` et `traces-du-reseau-ferre-idf/exports/geojson`
+  - `https://router.project-osrm.org/route/v1/{profil}/{lon1},{lat1};{lon2},{lat2}`
+  - `https://photon.komoot.io/api/`, `https://nominatim.openstreetmap.org/search` et `https://api-adresse.data.gouv.fr/search/`
+- Méthode et paramètres : requêtes `GET` avec emprise Île-de-France (`where=in_bbox(geo_point_2d,48.12,1.44,49.25,3.56)`), profils OSRM (`foot`, `bike`, `driving`, `overview=full&geometries=geojson&steps=true`) et paramètres de recherche (`q`, `limit`, `lang=fr`)
+- Données exploitées : `nom_zdc`, `nom_gares`, `mode`, `indice_lig`, `colourweb_hexa`, `geo_point_2d`, géométries GeoJSON, distances, durées et manœuvres d'itinéraire
+- Gestion des erreurs : blocs `try / catch / finally` avec repli sur le socle local de stations (`STATIONS_SOCLE_PARIS`), chaîne de secours géocodage (`Nominatim → Photon → API Adresse`) et notifications toast dans [`src/services/transportsParis.js`](src/services/transportsParis.js), [`src/services/itineraireApi.js`](src/services/itineraireApi.js), [`src/services/apiUrbaine.js`](src/services/apiUrbaine.js) et [`src/App.jsx`](src/App.jsx)
 
-## Fonctionnalités principales
 
-- **Vue 3D & Plan 2D MapLibre GL** : navigation fluide sur toute l'**Île-de-France** (Paris, Versailles, Évry, Corbeil-Essonnes, etc.) avec bascule entre plan réseau/rues en 2D ([`src/components/PlanCadastral2D.jsx`](src/components/PlanCadastral2D.jsx)) et vue 3D ([`src/components/VueSatelliteMapLibre.jsx`](src/components/VueSatelliteMapLibre.jsx)).
-- **Réseau ferré Open Data IDFM** : filtrage par mode (`Tous`, `Métro`, `RER / Train`, `Tram`), pastilles officielles (rondes pour le métro, rectangulaires pour RER/Train et `T1`–`T13` pour le tramway) et fiche détail de station ([`src/components/FicheDetailStation.jsx`](src/components/FicheDetailStation.jsx)) pour lancer un trajet depuis/vers une gare.
-- **Barre de recherche avec autocomplétion GPS** : recherche directe de stations, rues et communes franciliennes ([`src/components/BarreRecherche.jsx`](src/components/BarreRecherche.jsx)).
-- **Itinéraires multimodaux** ([`src/components/PanneauItineraire.jsx`](src/components/PanneauItineraire.jsx)) :
-  - **Transports en commun** : routage multi-correspondances (**Dijkstra**) sur les lignes IDFM avec affichage des seules gares liées au trajet.
-  - **Marche, Vélo, Voiture** : tracés routiers réels (dont tracé en **pointillés** pour les portions à pied).
-
----
-
-## Explication des APIs utilisées
-
-Toutes les requêtes externes sont exécutées côté navigateur dans [`src/services/`](src/services/), sans backend intermédiaire.
-
-### 1. Réseau de transports — Open Data Île-de-France Mobilités (IDFM)
-Dans [`src/services/transportsParis.js`](src/services/transportsParis.js), l'application charge gratuitement sans clé API :
-- `emplacement-des-gares-idf` : positions GPS, noms et lignes des gares/stations d'Île-de-France.
-- `traces-du-reseau-ferre-idf` : tracés GeoJSON et couleurs officielles des lignes.
-
-### 2. Itinéraires routiers & autocomplétion
-Dans [`src/services/itineraireApi.js`](src/services/itineraireApi.js) :
-- **OSRM (`router.project-osrm.org`)** : calcul gratuit sans clé des trajets **Marche** (`foot`), **Vélo** (`bike`) et **Voiture** (`driving`) sur le réseau OpenStreetMap, avec ajustement réaliste des durées piéton/vélo.
-- **Photon (`photon.komoot.io`) & Nominatim (`nominatim.openstreetmap.org`)** : autocomplétion des adresses en complément des stations locales.
-
-### 3. Géocodage et données urbaines OpenStreetMap
-Dans [`src/services/apiUrbaine.js`](src/services/apiUrbaine.js) :
-- **Géocodage / géocodage inverse** (`geocoderAdresse`, `geocoderInverseCoords`) : chaîne de secours **Nominatim → Photon → API Adresse (`data.gouv.fr`)**.
-- **Overpass API** : récupération des bâtiments, voiries et éléments urbains autour du secteur actif via 3 miroirs interrogés en parallèle (`Promise.any`).
-
----
-
-## Cache local IndexedDB
-
-Pour éviter de re-télécharger les mêmes secteurs via Overpass, les données de secteur sont mises en cache localement dans le navigateur via **IndexedDB** (`src/services/cacheSecteurs.js`).
-
-## Lien vers le kanban
-`https://github.com/users/mohamed-amine-namasse/projects/18`
+## Lien vers le kanban: 
+https://github.com/users/mohamed-amine-namasse/projects/18
