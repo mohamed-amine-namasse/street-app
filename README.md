@@ -7,7 +7,7 @@ Application web interactive sans serveur Node.js permettant d'explorer le résea
 - Modules Node utilisés : `react`, `react-dom`, `vite`, `@tailwindcss/vite`, `maplibre-gl`, `@bitruvius/sdk-maplibre`
 
 ## Livrables présents dans ce dépôt
-1. Idée du projet (rédigée à la main, sans IA) : `docs/presentation-idee.md`
+1. Idée du projet : `docs/presentation-idee.md`
 2. Wireframes papier / maquette : `docs/wireframes/`
 3. Design System : `docs/design-system/`
 4. Skills IA : `.agent/skills/`
