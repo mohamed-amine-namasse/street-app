@@ -96,3 +96,56 @@ body,
 .ai-loading {
   animation: pulseGlow 1.5s infinite;
 }
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid #fbbf24;
+  outline-offset: 2px;
+}
+
+/* Évite que les contrôles zoom/dézoom MapLibre soient masqués par la barre de recherche */
+.maplibregl-ctrl-bottom-right {
+  bottom: 126px !important;
+  right: 8px !important;
+}
+
+@media (min-width: 640px) {
+  .maplibregl-ctrl-bottom-right {
+    bottom: 20px !important;
+    right: 12px !important;
+  }
+}
+
+@keyframes clignoterLieu {
+  0%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.25;
+    transform: translateY(-6px);
+  }
+}
+
+.lieu-clignotant {
+  animation: clignoterLieu 0.65s ease-in-out infinite;
+}
+
+@keyframes clignoterOffre {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.9), 0 0 18px rgba(251, 191, 36, 0.95);
+  }
+  50% {
+    opacity: 0.35;
+    box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35), 0 0 6px rgba(251, 191, 36, 0.4);
+  }
+}
+
+.offre-clignotante {
+  animation: clignoterOffre 0.65s ease-in-out infinite;
+}

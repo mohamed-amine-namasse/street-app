@@ -1,6 +1,6 @@
-# URBANSCAN 3D — Street App
+# PARIS TRANSIT 3D — Street App
 
-Application web interactive (sans serveur Node.js) permettant de générer et visualiser en temps réel la maquette numérique **2D/3D** de n'importe quel boulevard ou ville dans le monde à partir des données **OpenStreetMap**.
+Application web interactive (sans serveur Node.js) permettant d'explorer le réseau ferré d'**Île-de-France** (**Métro**, **RER / Train**, **Tram**) en vue **3D satellite/bâtiments** et sur un **plan 2D interactif**, avec recherche par autocomplétion GPS et calcul d'itinéraires multimodaux.
 
 ---
 
@@ -35,38 +35,42 @@ npm run preview
 
 ---
 
+## Fonctionnalités principales
+
+- **Vue 3D & Plan 2D MapLibre GL** : navigation fluide sur toute l'**Île-de-France** (Paris, Versailles, Évry, Corbeil-Essonnes, etc.) avec bascule entre plan réseau/rues en 2D ([`src/components/PlanCadastral2D.jsx`](src/components/PlanCadastral2D.jsx)) et vue 3D ([`src/components/VueSatelliteMapLibre.jsx`](src/components/VueSatelliteMapLibre.jsx)).
+- **Réseau ferré Open Data IDFM** : filtrage par mode (`Tous`, `Métro`, `RER / Train`, `Tram`), pastilles officielles (rondes pour le métro, rectangulaires pour RER/Train et `T1`–`T13` pour le tramway) et fiche détail de station ([`src/components/FicheDetailStation.jsx`](src/components/FicheDetailStation.jsx)) pour lancer un trajet depuis/vers une gare.
+- **Barre de recherche avec autocomplétion GPS** : recherche directe de stations, rues et communes franciliennes ([`src/components/BarreRecherche.jsx`](src/components/BarreRecherche.jsx)).
+- **Itinéraires multimodaux** ([`src/components/PanneauItineraire.jsx`](src/components/PanneauItineraire.jsx)) :
+  - **Transports en commun** : routage multi-correspondances (**Dijkstra**) sur les lignes IDFM avec affichage des seules gares liées au trajet.
+  - **Marche, Vélo, Voiture** : tracés routiers réels (dont tracé en **pointillés** pour les portions à pied).
+
+---
+
 ## Explication des APIs utilisées
 
-Toutes les requêtes externes sont exécutées côté navigateur dans [`src/services/apiUrbaine.js`](src/services/apiUrbaine.js), sans backend intermédiaire.
+Toutes les requêtes externes sont exécutées côté navigateur dans [`src/services/`](src/services/), sans backend intermédiaire.
 
-### 1. Géocodage et géocodage inverse
-La fonction `geocoderAdresse(requete)` convertit une adresse ou un nom de ville en coordonnées GPS `(lat, lon)` grâce à une chaîne de secours sur 3 APIs gratuites :
-1. **Nominatim (OpenStreetMap)** — `https://nominatim.openstreetmap.org/search` (API principale, également utilisée pour le géocodage inverse via `/reverse` dans `geocoderInverseCoords` et pour récupérer l'emprise d'une ville dans `recupererLimitesVille`).
-2. **Photon (Komoot)** — `https://photon.komoot.io/api/` (moteur de géocodage open source basé sur OpenStreetMap, utilisé si Nominatim ne répond pas ou ne trouve rien).
-3. **API Adresse (data.gouv.fr)** — `https://api-adresse.data.gouv.fr/search/` (dernier recours pour les adresses situées en France).
+### 1. Réseau de transports — Open Data Île-de-France Mobilités (IDFM)
+Dans [`src/services/transportsParis.js`](src/services/transportsParis.js), l'application charge gratuitement sans clé API :
+- `emplacement-des-gares-idf` : positions GPS, noms et lignes des gares/stations d'Île-de-France.
+- `traces-du-reseau-ferre-idf` : tracés GeoJSON et couleurs officielles des lignes.
 
-### 2. Données urbaines 3D — Overpass API (OpenStreetMap)
-La fonction `recupererQuartierOSM` récupère la géométrie réelle du secteur autour des coordonnées GPS. Pour garantir la rapidité et la disponibilité, `requeteOverpassRapide` interroge **3 miroirs Overpass en parallèle** via `Promise.any` et conserve la première réponse valide :
-- `https://overpass-api.de/api/interpreter`
-- `https://overpass.kumi.systems/api/interpreter`
-- `https://maps.mail.ru/osm/tools/overpass/api/interpreter`
+### 2. Itinéraires routiers & autocomplétion
+Dans [`src/services/itineraireApi.js`](src/services/itineraireApi.js) :
+- **OSRM (`router.project-osrm.org`)** : calcul gratuit sans clé des trajets **Marche** (`foot`), **Vélo** (`bike`) et **Voiture** (`driving`) sur le réseau OpenStreetMap, avec ajustement réaliste des durées piéton/vélo.
+- **Photon (`photon.komoot.io`) & Nominatim (`nominatim.openstreetmap.org`)** : autocomplétion des adresses en complément des stations locales.
+- **Geoapify** *(optionnel)* : utilisé uniquement si une clé est configurée côté navigateur pour l'autocomplétion ou le routage.
 
-Les éléments extraits servent à construire la scène **Three.js** et le **Plan 2D SVG** :
-- **Bâtiments (`way["building"]`)** : empreintes extrudées, hauteurs/niveaux, classification par typologie (commerce, pharmacie, hôpital, école, hôtel, lieu de culte, résidentiel…).
-- **Voirie (`way["highway"]`)** : routes principales, secondaires, rues piétonnes et étiquettes.
-- **Transports (`railway=tram`, `tram_stop`, `station`, `bus_stop`)** : voies de tramway, rames animées, stations/terminus et arrêts de bus.
-- **Environnement & limites** : arbres (`natural=tree`), littoral/mer (`natural=coastline`, `water=sea|ocean`) et frontières communales (`boundary=administrative`, `admin_level=8`).
-
-### 3. Résumé architectural (optionnel) — Gemini API
-La fonction `analyserQuartierAvecGemini` peut interroger l'API Gemini (`gemini-2.5-flash`) si une clé API lui est fournie. Sans clé API, elle génère directement une synthèse locale à partir des statistiques OpenStreetMap du quartier.
+### 3. Géocodage et données urbaines OpenStreetMap
+Dans [`src/services/apiUrbaine.js`](src/services/apiUrbaine.js) :
+- **Géocodage / géocodage inverse** (`geocoderAdresse`, `geocoderInverseCoords`) : chaîne de secours **Nominatim → Photon → API Adresse (`data.gouv.fr`)**.
+- **Overpass API** : récupération des bâtiments, voiries et éléments urbains autour du secteur actif via 3 miroirs interrogés en parallèle (`Promise.any`).
 
 ---
 
 ## Cache local IndexedDB
 
-Pour éviter de re-télécharger les mêmes secteurs via Overpass, les villes scannées sont stockées localement dans le navigateur via **IndexedDB** (`urbanscan3d_cities_idb`, géré dans [`src/services/cacheVille.js`](src/services/cacheVille.js) et [`src/hooks/useCacheVilles.js`](src/hooks/useCacheVilles.js)) :
-- **Export / Import JSON** : utilisez les boutons **⬇** et **⬆** dans la fiche urbaine pour exporter vos villes ou en importer sur un autre port.
-- **Préchargement statique** : placez un fichier `public/villes-locales.json` dans le projet pour qu'il soit importé automatiquement dans IndexedDB au démarrage.
+Pour éviter de re-télécharger les mêmes secteurs via Overpass, les données de secteur sont mises en cache localement dans le navigateur via **IndexedDB** (`src/services/cacheSecteurs.js`).
 
-## lien vers le kanban:
- `https://github.com/users/mohamed-amine-namasse/projects/18`
+## Lien vers le kanban
+`https://github.com/users/mohamed-amine-namasse/projects/18`

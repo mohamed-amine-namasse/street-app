@@ -1,0 +1,438 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  calculerItineraire,
+  formaterDistance,
+  formaterDuree,
+  suggererAdresses
+} from '../services/itineraireApi.js';
+import { geocoderInverseCoords } from '../services/apiUrbaine.js';
+import { obtenirClassePastilleLigne } from '../services/transportsParis.js';
+
+const MODES_TRANSPORT = [
+  { cle: 'transport', icone: '🚇', libelle: 'Transports' },
+  { cle: 'marche', icone: '🚶', libelle: 'Marche' },
+  { cle: 'velo', icone: '🚲', libelle: 'Vélo' },
+  { cle: 'voiture', icone: '🚗', libelle: 'Voiture' }
+];
+
+// Panneau d'itinéraire multimodal façon Google Maps (Métro/Train/Bus, Marche, Vélo, Voiture)
+export function PanneauItineraire({
+  visible,
+  origineGeo,
+  positionUtilisateurGeo,
+  stations = [],
+  demandePointExterne = null,
+  itineraireActif,
+  onDefinirItineraire,
+  onCentrerGeo,
+  onFermer,
+  onToast
+}) {
+  const [modeTrajet, setModeTrajet] = useState('transport');
+  const [texteDepart, setTexteDepart] = useState('');
+  const [texteArrivee, setTexteArrivee] = useState('');
+  const [pointDepart, setPointDepart] = useState(null);
+  const [pointArrivee, setPointArrivee] = useState(null);
+  const [suggestionsDepart, setSuggestionsDepart] = useState([]);
+  const [suggestionsArrivee, setSuggestionsArrivee] = useState([]);
+  const [champActif, setChampActif] = useState(null);
+  const [calculEnCours, setCalculEnCours] = useState(false);
+
+  const minuteurDepartRef = useRef(null);
+  const minuteurArriveeRef = useRef(null);
+
+  const lancerCalcul = async (dep = pointDepart, arr = pointArrivee, modeChoisi = modeTrajet) => {
+    let departResolu = dep;
+    let arriveeResolue = arr;
+
+    if (!departResolu && texteDepart.trim().length >= 2) {
+      const liste = await suggererAdresses(texteDepart.trim(), origineGeo, stations);
+      if (liste.length > 0) {
+        departResolu = liste[0];
+        setPointDepart(departResolu);
+        setTexteDepart(departResolu.libelle);
+      }
+    }
+    if (!arriveeResolue && texteArrivee.trim().length >= 2) {
+      const liste = await suggererAdresses(texteArrivee.trim(), origineGeo, stations);
+      if (liste.length > 0) {
+        arriveeResolue = liste[0];
+        setPointArrivee(arriveeResolue);
+        setTexteArrivee(arriveeResolue.libelle);
+      }
+    }
+
+    if (!departResolu || !arriveeResolue) {
+      onToast?.('Choisissez un point de départ et une destination');
+      return;
+    }
+
+    setCalculEnCours(true);
+    try {
+      const resultat = await calculerItineraire({
+        depart: departResolu,
+        arrivee: arriveeResolue,
+        mode: modeChoisi,
+        stations
+      });
+      onDefinirItineraire?.(resultat);
+    } catch (err) {
+      onToast?.(err?.message || "Erreur lors du calcul de l'itinéraire");
+    } finally {
+      setCalculEnCours(false);
+    }
+  };
+
+  // Pré-remplit départ ou destination quand l'utilisateur clique « Partir d'ici » ou « Y aller » sur une station
+  useEffect(() => {
+    if (!demandePointExterne || !demandePointExterne.point) return;
+    const pt = demandePointExterne.point;
+    if (demandePointExterne.cible === 'depart') {
+      setPointDepart(pt);
+      setTexteDepart(pt.libelle);
+      if (pointArrivee) lancerCalcul(pt, pointArrivee, modeTrajet);
+    } else {
+      setPointArrivee(pt);
+      setTexteArrivee(pt.libelle);
+      if (pointDepart) lancerCalcul(pointDepart, pt, modeTrajet);
+    }
+    // Réagit uniquement à une nouvelle action externe identifiée par horodatage
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demandePointExterne?.horodatage]);
+
+  // Autocomplétion Départ
+  useEffect(() => {
+    if (champActif !== 'depart') return;
+    clearTimeout(minuteurDepartRef.current);
+    const q = texteDepart.trim();
+    if (q.length < 2) {
+      setSuggestionsDepart([]);
+      return;
+    }
+    minuteurDepartRef.current = setTimeout(async () => {
+      const res = await suggererAdresses(q, origineGeo, stations);
+      setSuggestionsDepart(res);
+    }, 220);
+    return () => clearTimeout(minuteurDepartRef.current);
+  }, [texteDepart, champActif, origineGeo, stations]);
+
+  // Autocomplétion Arrivée
+  useEffect(() => {
+    if (champActif !== 'arrivee') return;
+    clearTimeout(minuteurArriveeRef.current);
+    const q = texteArrivee.trim();
+    if (q.length < 2) {
+      setSuggestionsArrivee([]);
+      return;
+    }
+    minuteurArriveeRef.current = setTimeout(async () => {
+      const res = await suggererAdresses(q, origineGeo, stations);
+      setSuggestionsArrivee(res);
+    }, 220);
+    return () => clearTimeout(minuteurArriveeRef.current);
+  }, [texteArrivee, champActif, origineGeo, stations]);
+
+  const utiliserMaPosition = async () => {
+    if (positionUtilisateurGeo) {
+      const rev = await geocoderInverseCoords(positionUtilisateurGeo.lat, positionUtilisateurGeo.lon);
+      const point = {
+        libelle: rev?.street ? `${rev.street}${rev.city ? `, ${rev.city}` : ''}` : 'Ma position',
+        lat: positionUtilisateurGeo.lat,
+        lon: positionUtilisateurGeo.lon
+      };
+      setPointDepart(point);
+      setTexteDepart(point.libelle);
+      setSuggestionsDepart([]);
+      if (pointArrivee) lancerCalcul(point, pointArrivee);
+      return;
+    }
+
+    if (!navigator.geolocation) {
+      onToast?.('Géolocalisation non disponible');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      async pos => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        const rev = await geocoderInverseCoords(lat, lon);
+        const point = {
+          libelle: rev?.street ? `${rev.street}${rev.city ? `, ${rev.city}` : ''}` : 'Ma position',
+          lat,
+          lon
+        };
+        setPointDepart(point);
+        setTexteDepart(point.libelle);
+        setSuggestionsDepart([]);
+        if (pointArrivee) lancerCalcul(point, pointArrivee);
+      },
+      () => onToast?.('Autorisez la localisation GPS dans votre navigateur'),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const inverserPoints = () => {
+    const ancienDep = pointDepart;
+    const ancienTexteDep = texteDepart;
+    setPointDepart(pointArrivee);
+    setTexteDepart(texteArrivee);
+    setPointArrivee(ancienDep);
+    setTexteArrivee(ancienTexteDep);
+    if (pointArrivee && ancienDep) {
+      lancerCalcul(pointArrivee, ancienDep);
+    }
+  };
+
+  const effacerItineraire = () => {
+    setPointDepart(null);
+    setPointArrivee(null);
+    setTexteDepart('');
+    setTexteArrivee('');
+    setSuggestionsDepart([]);
+    setSuggestionsArrivee([]);
+    onDefinirItineraire?.(null);
+  };
+
+  if (!visible) return null;
+
+  return (
+    <aside
+      aria-label="Calculateur d'itinéraire"
+      className="fixed top-40 sm:top-28 left-2.5 sm:left-3 z-30 glass-panel rounded-2xl p-3 w-[calc(100vw-1.25rem)] sm:w-84 max-h-[calc(100vh-18.5rem)] sm:max-h-[calc(100vh-12rem)] overflow-y-auto ds-scrollbar flex flex-col gap-2.5 pointer-events-auto shadow-2xl"
+    >
+      {/* En-tête */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
+          <span className="text-xs font-semibold tracking-wider uppercase text-white">
+            Itinéraire Google Maps / IDFM
+          </span>
+        </div>
+        <div className="flex items-center gap-1">
+          {itineraireActif && (
+            <button
+              type="button"
+              onClick={effacerItineraire}
+              className="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] text-zinc-300"
+              title="Effacer l'itinéraire"
+            >
+              Effacer
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onFermer}
+            aria-label="Fermer le panneau d'itinéraire"
+            className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-xs text-zinc-300"
+            title="Fermer le panneau"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+
+      {/* Sélecteur de modes de déplacement (Transports, Marche, Vélo, Voiture) */}
+      <div className="grid grid-cols-4 gap-1 bg-slate-950/75 p-1 rounded-xl border border-white/10" role="tablist" aria-label="Mode de transport">
+        {MODES_TRANSPORT.map(m => {
+          const actif = modeTrajet === m.cle;
+          return (
+            <button
+              key={m.cle}
+              type="button"
+              role="tab"
+              aria-selected={actif}
+              onClick={() => {
+                setModeTrajet(m.cle);
+                if (pointDepart && pointArrivee) {
+                  lancerCalcul(pointDepart, pointArrivee, m.cle);
+                }
+              }}
+              className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg text-[10px] font-medium transition ${
+                actif
+                  ? 'bg-sky-500 text-slate-950 font-bold shadow'
+                  : 'text-zinc-300 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <span className="text-sm leading-none mb-0.5">{m.icone}</span>
+              <span>{m.libelle}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Champs Départ / Arrivée */}
+      <div className="relative flex items-center gap-1.5">
+        <div className="flex-1 flex flex-col gap-1.5">
+          {/* Départ */}
+          <div className="relative">
+            <div className="flex items-center gap-1.5 bg-slate-900/80 border border-white/15 focus-within:border-sky-400 rounded-xl px-2.5 py-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0" />
+              <input
+                type="text"
+                value={texteDepart}
+                onFocus={() => setChampActif('depart')}
+                onChange={e => {
+                  setTexteDepart(e.target.value);
+                  setPointDepart(null);
+                }}
+                placeholder="Départ (station ou adresse)..."
+                aria-label="Point de départ"
+                className="w-full bg-transparent text-xs text-white placeholder-zinc-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={utiliserMaPosition}
+                aria-label="Utiliser ma position GPS"
+                className="text-[10px] text-sky-300 hover:text-sky-200 shrink-0 px-1 font-mono-tech"
+                title="Utiliser ma position GPS"
+              >
+                GPS
+              </button>
+            </div>
+            {champActif === 'depart' && suggestionsDepart.length > 0 && (
+              <div className="absolute left-0 right-0 top-full mt-1 glass-panel rounded-xl overflow-y-auto ds-scrollbar z-40 max-h-44 shadow-2xl">
+                {suggestionsDepart.map(s => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setPointDepart(s);
+                      setTexteDepart(s.libelle);
+                      setSuggestionsDepart([]);
+                      setChampActif(null);
+                      if (pointArrivee) lancerCalcul(s, pointArrivee);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 hover:bg-sky-500/20 border-b border-white/5 last:border-none"
+                  >
+                    <div className="text-[11px] text-white font-medium truncate">{s.libelle}</div>
+                    {s.sousTitre && <div className="text-[10px] text-zinc-400 truncate">{s.sousTitre}</div>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Arrivée */}
+          <div className="relative">
+            <div className="flex items-center gap-1.5 bg-slate-900/80 border border-white/15 focus-within:border-sky-400 rounded-xl px-2.5 py-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
+              <input
+                type="text"
+                value={texteArrivee}
+                onFocus={() => setChampActif('arrivee')}
+                onChange={e => {
+                  setTexteArrivee(e.target.value);
+                  setPointArrivee(null);
+                }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    setChampActif(null);
+                    lancerCalcul();
+                  }
+                }}
+                placeholder="Destination (station ou adresse)..."
+                aria-label="Destination"
+                className="w-full bg-transparent text-xs text-white placeholder-zinc-400 focus:outline-none"
+              />
+            </div>
+            {champActif === 'arrivee' && suggestionsArrivee.length > 0 && (
+              <div className="absolute left-0 right-0 top-full mt-1 glass-panel rounded-xl overflow-y-auto ds-scrollbar z-40 max-h-44 shadow-2xl">
+                {suggestionsArrivee.map(s => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setPointArrivee(s);
+                      setTexteArrivee(s.libelle);
+                      setSuggestionsArrivee([]);
+                      setChampActif(null);
+                      if (pointDepart) lancerCalcul(pointDepart, s);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 hover:bg-sky-500/20 border-b border-white/5 last:border-none"
+                  >
+                    <div className="text-[11px] text-white font-medium truncate">{s.libelle}</div>
+                    {s.sousTitre && <div className="text-[10px] text-zinc-400 truncate">{s.sousTitre}</div>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Bouton Inverser */}
+        <button
+          type="button"
+          onClick={inverserPoints}
+          aria-label="Inverser départ et destination"
+          className="w-7 h-12 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-xs text-zinc-200 shrink-0"
+          title="Inverser départ et destination"
+        >
+          ⇅
+        </button>
+      </div>
+
+      {/* Bouton Calculer */}
+      <button
+        type="button"
+        disabled={calculEnCours}
+        onClick={() => {
+          setChampActif(null);
+          lancerCalcul();
+        }}
+        className="w-full py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-[0.99] transition text-xs font-semibold text-white shadow-lg shadow-sky-500/20 disabled:opacity-60"
+      >
+        {calculEnCours ? 'Calcul en cours...' : "Rechercher l'itinéraire"}
+      </button>
+
+      {/* Résumé + Étapes détaillées */}
+      {itineraireActif && (
+        <div className="flex flex-col gap-2 pt-1 border-t border-white/10 overflow-hidden">
+          <div className="flex items-center justify-between gap-2 bg-sky-500/15 border border-sky-400/30 rounded-xl px-3 py-2">
+            <div>
+              <div className="text-base font-bold text-white leading-tight">
+                {formaterDuree(itineraireActif.dureeSecondes)}
+              </div>
+              <div className="text-[11px] text-sky-200 font-mono-tech">
+                {formaterDistance(itineraireActif.distanceMetres)}
+                {itineraireActif.resumeLigne ? ` • ${itineraireActif.resumeLigne}` : ''}
+              </div>
+            </div>
+            <span className="text-[9px] uppercase font-mono-tech px-2 py-0.5 rounded bg-sky-500/30 text-sky-100 shrink-0">
+              {itineraireActif.source}
+            </span>
+          </div>
+
+          <div className="overflow-y-auto max-h-52 pr-1 flex flex-col gap-1 ds-scrollbar">
+            {(itineraireActif.etapes || []).map(etape => (
+              <button
+                key={etape.id}
+                type="button"
+                onClick={() => onCentrerGeo?.(etape.coordonnees)}
+                className="w-full text-left px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 transition flex items-start justify-between gap-2"
+              >
+                <div className="min-w-0 flex items-start gap-2">
+                  <span className="text-sm leading-none pt-0.5 shrink-0">{etape.icone || '•'}</span>
+                  <div className="min-w-0">
+                    {etape.badgeLigne && (
+                      <span
+                        style={{ backgroundColor: etape.couleurLigne || '#3b82f6' }}
+                        className={`${obtenirClassePastilleLigne(etape.icone === '🚇' ? 'Métro' : 'RER / Train', true)} mr-1.5 mb-0.5 shadow`}
+                      >
+                        {etape.badgeLigne}
+                      </span>
+                    )}
+                    <span className="text-[11px] text-zinc-100 leading-snug">{etape.instruction}</span>
+                  </div>
+                </div>
+                <span className="text-[10px] text-zinc-400 font-mono-tech shrink-0 pt-0.5">
+                  {etape.dureeSecondes > 0 ? formaterDuree(etape.dureeSecondes) : formaterDistance(etape.distanceMetres)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}

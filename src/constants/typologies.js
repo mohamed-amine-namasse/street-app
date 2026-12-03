@@ -65,6 +65,11 @@ export const THEMES_TYPOLOGIE = {
     planFill: 'rgba(168, 85, 247, 0.50)', planStroke: '#c084fc',
     badgeClass: 'bg-purple-500/25 border-purple-400/50 text-purple-200'
   },
+  stadium: {
+    facade: '#dcfce7', accent: '#15803d', shopfront: '#22c55e', roof: '#166534',
+    planFill: 'rgba(34, 197, 94, 0.55)', planStroke: '#4ade80',
+    badgeClass: 'bg-lime-500/25 border-lime-400/50 text-lime-200'
+  },
   office: {
     facade: '#e0e7ff', accent: '#4338ca', shopfront: '#4f46e5', roof: '#312e81',
     planFill: 'rgba(99, 102, 241, 0.48)', planStroke: '#818cf8',
@@ -86,15 +91,6 @@ export const THEMES_TYPOLOGIE = {
     badgeClass: 'bg-zinc-500/20 border-zinc-400/30 text-zinc-200'
   }
 };
-
-// Suggestions rapides affichées dans la barre de recherche
-export const BOUTONS_PREDEFINIS = [
-  { requete: 'Boulevard Haussmann, Paris', libelle: 'Bd Haussmann (Paris)', couleur: 'text-zinc-200' },
-  { requete: 'Avenue Jean Médecin, Nice', libelle: '🚊 Av. Jean Médecin (Nice)', couleur: 'text-sky-300' },
-  { requete: 'La Canebière, Marseille', libelle: '🚊 La Canebière (Marseille)', couleur: 'text-sky-300' },
-  { requete: 'Place de la Comédie, Montpellier', libelle: '🚊 Comédie (Montpellier)', couleur: 'text-fuchsia-300' },
-  { requete: 'Cours Mirabeau, Aix-en-Provence', libelle: 'Cours Mirabeau (Aix)', couleur: 'text-zinc-200' }
-];
 
 // Normalise une chaîne pour la recherche insensible aux accents et à la casse
 export function normaliserTexteRecherche(chaine) {
@@ -210,6 +206,14 @@ export function classerTypologieBatiment(tags, niveaux, index) {
   if (['restaurant', 'cafe', 'bar', 'brasserie', 'fast_food', 'pub'].includes(amenity)) {
     return { icon: '🍽️', category: 'Brasserie / Café', themeKey: 'food', isMajor: true };
   }
+  if (
+    tags.leisure === 'stadium' ||
+    building === 'stadium' ||
+    tags.leisure === 'sports_centre' ||
+    /^(stade|stadium|arena|v[ée]lodrome)\b/i.test(nom)
+  ) {
+    return { icon: '🏟️', category: 'Stade', themeKey: 'stadium', isMajor: true };
+  }
   if (['townhall', 'library', 'theatre', 'cinema', 'museum', 'post_office', 'police'].includes(amenity) || ['public', 'civic'].includes(building)) {
     return { icon: '🏛️', category: 'Équipement Public', themeKey: 'public', isMajor: true };
   }
@@ -255,6 +259,7 @@ export function obtenirCleBadgeCanonique(icone, categorie) {
   if (/école|ecole|🎓/i.test(brut)) return '🎓 École';
   if (/hôtel|hotel|🏨/i.test(brut)) return '🏨 Hôtel';
   if (/brasserie|café|cafe|restaurant|🍽️/i.test(brut)) return '🍽️ Brasserie / Café';
+  if (/stade|stadium|🏟️/i.test(brut)) return '🏟️ Stade';
   if (/équipement|equipement|public|🏛️/i.test(brut)) return '🏛️ Équipement Public';
   if (/entreprise|bureau|🏢/i.test(brut)) return '🏢 Entreprise';
   if (/commerce|🛍️/i.test(brut)) return '🛍️ Commerce';
@@ -289,27 +294,4 @@ export function synchroniserStatsTypologieQuartier(quartier) {
 
   quartier.typologyCounts = compteurs;
   quartier.typologyThemesMap = themesParCle;
-}
-
-// Filtre les éléments du quartier selon la commune survolée
-export function filtrerQuartierParCommuneActive(quartier, communeActive) {
-  if (!quartier) return null;
-  const normCommune = normaliserTexteRecherche(communeActive);
-  if (!normCommune) return quartier;
-
-  const tousBatiments = quartier.buildings || [];
-  if (tousBatiments.filter(b => b && b.commune).length === 0) return quartier;
-
-  const correspondCommune = communeItem => {
-    const nc = normaliserTexteRecherche(communeItem);
-    if (!nc) return true;
-    return nc === normCommune || nc.includes(normCommune) || normCommune.includes(nc);
-  };
-
-  return {
-    ...quartier,
-    buildings: tousBatiments.filter(b => correspondCommune(b.commune)),
-    tramStops: (quartier.tramStops || []).filter(s => correspondCommune(s.commune)),
-    busStops: (quartier.busStops || []).filter(s => correspondCommune(s.commune))
-  };
 }

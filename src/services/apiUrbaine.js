@@ -7,7 +7,6 @@ import {
 import {
   assemblerSegmentsEnAnneaux,
   batimentChevaucheTram,
-  deprojeterLocalVersGeo,
   projeterGeoVersLocal,
   segmentsSeCroisent2D
 } from '../utils/geometrieGeo.js';
@@ -19,36 +18,6 @@ const SERVEURS_OVERPASS = [
 ];
 
 export const cacheBlocsOsm = new Map();
-
-// Récupère l'emprise géographique d'une ville via Nominatim
-export async function recupererLimitesVille(nomVille, latSecours, lonSecours) {
-  try {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(nomVille)}`;
-    const res = await fetch(url, { headers: { 'Accept-Language': 'fr' } });
-    if (res.ok) {
-      const arr = await res.json();
-      if (Array.isArray(arr) && arr.length > 0 && Array.isArray(arr[0].boundingbox) && arr[0].boundingbox.length === 4) {
-        const [s, n, w, e] = arr[0].boundingbox.map(Number);
-        if (![s, n, w, e].some(isNaN)) {
-          const maxDemiLat = 0.045;
-          const maxDemiLon = 0.06;
-          const cLat = (s + n) / 2;
-          const cLon = (w + e) / 2;
-          return [
-            Math.max(s, cLat - maxDemiLat),
-            Math.max(w, cLon - maxDemiLon),
-            Math.min(n, cLat + maxDemiLat),
-            Math.min(e, cLon + maxDemiLon)
-          ];
-        }
-      }
-    }
-  } catch {
-    /* repli sur la boîte englobante par défaut */
-  }
-
-  return [latSecours - 0.014, lonSecours - 0.019, latSecours + 0.014, lonSecours + 0.019];
-}
 
 // Géocode une adresse ou une ville (Nominatim -> Photon -> API Adresse)
 export async function geocoderAdresse(requete) {
@@ -214,6 +183,7 @@ export async function recupererQuartierOSM(
 
   const requete = `[out:json][timeout:22];(
     way["building"]${filtreZone};
+    way["leisure"="stadium"]${filtreZone};
     way["highway"~"^(trunk|primary|secondary|tertiary|residential|unclassified|pedestrian)$"]${filtreZone};
     way["tunnel"]["tunnel"!="no"]${filtreZone};
     way["railway"="tram"]${filtreZone};
@@ -233,6 +203,11 @@ export async function recupererQuartierOSM(
     node["amenity"]${filtreZone};
     node["shop"]${filtreZone};
     node["tourism"]${filtreZone};
+    node["office"]${filtreZone};
+    node["leisure"="stadium"]${filtreZone};
+    way["amenity"]["name"]${filtreZone};
+    way["shop"]["name"]${filtreZone};
+    way["tourism"]["name"]${filtreZone};
   );out geom;`;
 
   const data = await requeteOverpassRapide(requete);
@@ -569,7 +544,61 @@ export async function recupererQuartierOSM(
       let sz = 0;
       pts.forEach(([px, pz]) => { sx += px; sz += pz; });
       ajouterGareUnique(el.id, sx / pts.length, sz / pts.length, tags.name || 'Gare');
+    } else if ((tags.amenity || tags.shop || tags.tourism || tags.office) && tags.name && pts.length >= 3) {
+      idsOsm.add(`w_${el.id}`);
+      const typo = classerTypologieBatiment(tags, 2, buildings.length);
+      if (typo.isMajor) {
+        const cCle = obtenirCleBadgeCanonique(typo.icon, typo.category);
+        if (cCle && !cCle.includes('undefined')) {
+          const libelleComplet = `${typo.icon} ${tags.name}`;
+          typologyCounts[cCle] = (typologyCounts[cCle] || 0) + 1;
+          typologyThemesMap[cCle] = typo.themeKey;
+          buildings.push({
+            id: `way_poi_${el.id}`,
+            footprint: pts,
+            height: 4,
+            levels: 1,
+            typology: typo.category.toUpperCase(),
+            themeKey: typo.themeKey,
+            categoryKeys: [cCle],
+            activityLabelsByKey: { [cCle]: libelleComplet },
+            label: libelleComplet,
+            subLabel: typo.category.toUpperCase(),
+            isPoi: true,
+            isStandalonePoi: true
+          });
+        }
+      }
     }
+  });
+
+  // Conserve aussi les POIs OSM non rattachés à un polygone de bâtiment (pour la vue satellite et les badges)
+  noeudsNommes.forEach((n, idx) => {
+    if (n.assigned) return;
+    const cCle = obtenirCleBadgeCanonique(n.icon, n.category);
+    if (!cCle || cCle.includes('undefined')) return;
+    const r = 0.7;
+    typologyCounts[cCle] = (typologyCounts[cCle] || 0) + 1;
+    typologyThemesMap[cCle] = n.themeKey;
+    buildings.push({
+      id: `poi_${idx}_${Math.round(n.x)}_${Math.round(n.z)}`,
+      footprint: [
+        [n.x - r, n.z - r],
+        [n.x + r, n.z - r],
+        [n.x + r, n.z + r],
+        [n.x - r, n.z + r]
+      ],
+      height: 4,
+      levels: 1,
+      typology: n.category.toUpperCase(),
+      themeKey: n.themeKey,
+      categoryKeys: [cCle],
+      activityLabelsByKey: { [cCle]: n.name },
+      label: n.name,
+      subLabel: n.category.toUpperCase(),
+      isPoi: true,
+      isStandalonePoi: true
+    });
   });
 
   (data.elements || []).forEach(el => {
@@ -852,42 +881,274 @@ export async function recupererQuartierOSM(
   return resultat;
 }
 
-// Génère un résumé architectural (avec Gemini si une clé API est fournie)
-export async function analyserQuartierAvecGemini(requete, geo, quartier, cleApi = '') {
-  const defaut = {
-    projectTitle: (geo && geo.label) || requete,
-    locationStyle: (geo && geo.city) || 'Centre Urbain',
-    floorsLabel: `R+${quartier.avgLevels || 5}`,
-    dpeScore: 'Classe D',
-    fiberSummary: 'FTTH 2 Gbit/s',
-    fiberRatio: 0.92,
-    summary: `Tronçon urbain comprenant ${quartier.buildings.length} bâtiments détectés, des commerces en rez-de-chaussée et une desserte transports en commun.`
-  };
+// Convertit un type Google Places (New) vers nos catégories et badges
+function classerTypeGooglePlaces(primaryType = '', types = []) {
+  const tous = [primaryType, ...(Array.isArray(types) ? types : [])].map(t => String(t || '').toLowerCase());
+  const aType = liste => tous.some(t => liste.includes(t));
 
-  if (!cleApi) return defaut;
+  if (aType(['train_station', 'transit_station', 'light_rail_station'])) {
+    return { icon: '🚉', category: 'Gare', themeKey: 'gare', estGare: true };
+  }
+  if (aType(['hospital', 'medical_clinic', 'doctor', 'dentist'])) {
+    return { icon: '🏥', category: 'Hôpital', themeKey: 'hospital' };
+  }
+  if (aType(['pharmacy', 'drugstore'])) {
+    return { icon: '✚', category: 'Pharmacie', themeKey: 'pharmacy' };
+  }
+  if (aType(['gas_station', 'electric_vehicle_charging_station'])) {
+    return { icon: '⛽', category: 'Station-service', themeKey: 'fuel' };
+  }
+  if (aType(['bank', 'atm'])) {
+    return { icon: '🏦', category: 'Banque', themeKey: 'bank' };
+  }
+  if (aType(['bakery'])) {
+    return { icon: '🥖', category: 'Boulangerie', themeKey: 'bakery' };
+  }
+  if (aType(['school', 'primary_school', 'secondary_school', 'university', 'preschool'])) {
+    return { icon: '🎓', category: 'École', themeKey: 'school' };
+  }
+  if (aType(['hotel', 'lodging', 'motel', 'hostel', 'resort_hotel'])) {
+    return { icon: '🏨', category: 'Hôtel', themeKey: 'hotel' };
+  }
+  if (aType(['mosque'])) {
+    return { icon: '🕌', category: 'Mosquée', themeKey: 'mosque' };
+  }
+  if (aType(['church', 'place_of_worship'])) {
+    return { icon: '⛪', category: 'Église', themeKey: 'church' };
+  }
+  if (aType(['restaurant', 'cafe', 'bar', 'fast_food_restaurant', 'bistro', 'coffee_shop'])) {
+    return { icon: '🍽️', category: 'Brasserie / Café', themeKey: 'food' };
+  }
+  if (aType(['city_hall', 'library', 'museum', 'post_office', 'police', 'movie_theater', 'performing_arts_theater'])) {
+    return { icon: '🏛️', category: 'Équipement Public', themeKey: 'public' };
+  }
+  if (aType(['corporate_office', 'lawyer', 'accounting', 'insurance_agency', 'real_estate_agency'])) {
+    return { icon: '🏢', category: 'Entreprise', themeKey: 'office' };
+  }
+  return { icon: '🛍️', category: 'Commerce', themeKey: 'shop' };
+}
+
+// Récupère les vrais lieux Google Maps (Places API New) autour de (lat, lon) si une clé API est fournie
+const cacheGooglePlaces = new Map();
+export async function recupererLieuxGooglePlaces(lat, lon, origineGeo, cleGooglePlaces, rayonMetres = 450) {
+  const cleApi = (cleGooglePlaces || '').trim();
+  if (!cleApi || !origineGeo) return null;
+
+  const cleCache = `${lat.toFixed(3)}_${lon.toFixed(3)}_${rayonMetres}`;
+  if (cacheGooglePlaces.has(cleCache)) return cacheGooglePlaces.get(cleCache);
 
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cleApi}`;
-    const prompt = `Analyse brièvement ce boulevard français: "${defaut.projectTitle}". Réponds en JSON strict avec les clés: projectTitle, locationStyle, floorsLabel, dpeScore, fiberSummary, fiberRatio (nombre 0.5 à 1), summary (2 phrases max en français), materials (tableau de 3 matériaux).`;
-    const res = await fetch(url, {
+    const res = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': cleApi,
+        'X-Goog-FieldMask': 'places.id,places.displayName,places.primaryType,places.types,places.location,places.rating,places.userRatingCount'
+      },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json' }
+        maxResultCount: 20,
+        languageCode: 'fr',
+        locationRestriction: {
+          circle: {
+            center: { latitude: lat, longitude: lon },
+            radius: rayonMetres
+          }
+        }
       })
     });
-    if (!res.ok) return defaut;
+    if (!res.ok) return null;
     const data = await res.json();
-    const brut = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!brut) return defaut;
-    const parsed = JSON.parse(brut);
-    Object.keys(parsed).forEach(k => {
-      if (parsed[k] == null || parsed[k] === '' || String(parsed[k]).includes('undefined')) delete parsed[k];
+    const places = Array.isArray(data.places) ? data.places : [];
+    const buildings = [];
+    const trainStations = [];
+
+    places.forEach(p => {
+      const pLat = p.location?.latitude;
+      const pLon = p.location?.longitude;
+      const nom = p.displayName?.text;
+      if (typeof pLat !== 'number' || typeof pLon !== 'number' || !nom) return;
+      const [px, pz] = projeterGeoVersLocal(pLat, pLon, origineGeo);
+      const cls = classerTypeGooglePlaces(p.primaryType, p.types);
+      const texteNote =
+        typeof p.rating === 'number'
+          ? ` • ★ ${p.rating.toFixed(1)}${p.userRatingCount ? ` (${p.userRatingCount})` : ''}`
+          : '';
+      const libelleComplet = `${cls.icon} ${nom}${texteNote}`;
+
+      if (cls.estGare) {
+        trainStations.push({ id: `gp_${p.id}`, x: px, z: pz, name: nom });
+        return;
+      }
+
+      const cCle = obtenirCleBadgeCanonique(cls.icon, cls.category);
+      const r = 0.7;
+      buildings.push({
+        id: `gp_${p.id}`,
+        footprint: [
+          [px - r, pz - r],
+          [px + r, pz - r],
+          [px + r, pz + r],
+          [px - r, pz + r]
+        ],
+        height: 4,
+        levels: 1,
+        typology: cls.category.toUpperCase(),
+        themeKey: cls.themeKey,
+        categoryKeys: [cCle],
+        activityLabelsByKey: { [cCle]: libelleComplet },
+        label: libelleComplet,
+        subLabel: `${cls.category.toUpperCase()}${texteNote}`,
+        isPoi: true,
+        isStandalonePoi: true,
+        source: 'google'
+      });
     });
-    return { ...defaut, ...parsed };
+
+    const bloc = {
+      buildings,
+      roads: [],
+      tramTracks: [],
+      tramStops: [],
+      busStops: [],
+      trainStations,
+      airports: [],
+      runways: [],
+      trees: [],
+      mountains: [],
+      ridges: [],
+      tunnels: [],
+      waterPolygons: [],
+      coastlines: [],
+      communePolygons: []
+    };
+    cacheGooglePlaces.set(cleCache, bloc);
+    return bloc;
   } catch {
-    return defaut;
+    return null;
+  }
+}
+
+// Convertit les catégories Geoapify Places v2 vers nos badges
+function classerCategoriesGeoapify(categories = []) {
+  const liste = Array.isArray(categories) ? categories.map(c => String(c || '').toLowerCase()) : [];
+  const contient = prefixe => liste.some(c => c === prefixe || c.startsWith(`${prefixe}.`));
+
+  if (contient('public_transport.train')) return { icon: '🚉', category: 'Gare', themeKey: 'gare', estGare: true };
+  if (contient('healthcare.hospital') || contient('healthcare.clinic')) return { icon: '🏥', category: 'Hôpital', themeKey: 'hospital' };
+  if (contient('healthcare.pharmacy')) return { icon: '✚', category: 'Pharmacie', themeKey: 'pharmacy' };
+  if (contient('service.vehicle.fuel')) return { icon: '⛽', category: 'Station-service', themeKey: 'fuel' };
+  if (contient('service.financial')) return { icon: '🏦', category: 'Banque', themeKey: 'bank' };
+  if (contient('commercial.food_and_drink.bakery')) return { icon: '🥖', category: 'Boulangerie', themeKey: 'bakery' };
+  if (contient('education')) return { icon: '🎓', category: 'École', themeKey: 'school' };
+  if (contient('accommodation.hotel') || contient('accommodation.motel') || contient('accommodation.hostel')) {
+    return { icon: '🏨', category: 'Hôtel', themeKey: 'hotel' };
+  }
+  if (contient('religion.place_of_worship.islam')) return { icon: '🕌', category: 'Mosquée', themeKey: 'mosque' };
+  if (contient('religion.place_of_worship')) return { icon: '⛪', category: 'Église', themeKey: 'church' };
+  if (contient('sport.stadium')) return { icon: '🏟️', category: 'Stade', themeKey: 'stadium' };
+  if (contient('catering')) return { icon: '🍽️', category: 'Brasserie / Café', themeKey: 'food' };
+  if (contient('entertainment.museum') || contient('entertainment.culture') || contient('service.post') || contient('service.police')) {
+    return { icon: '🏛️', category: 'Équipement Public', themeKey: 'public' };
+  }
+  if (contient('office')) return { icon: '🏢', category: 'Entreprise', themeKey: 'office' };
+  return { icon: '🛍️', category: 'Commerce', themeKey: 'shop' };
+}
+
+// Récupère les lieux autour de (lat, lon) via Geoapify Places API v2 (3 000 req/jour gratuit sans CB)
+const cacheGeoapifyPlaces = new Map();
+export async function recupererLieuxGeoapify(lat, lon, origineGeo, cleGeoapify, rayonMetres = 650) {
+  const cleApi = (cleGeoapify || '').trim();
+  if (!cleApi || !origineGeo) return null;
+
+  const cleCache = `${lat.toFixed(3)}_${lon.toFixed(3)}_${rayonMetres}`;
+  if (cacheGeoapifyPlaces.has(cleCache)) return cacheGeoapifyPlaces.get(cleCache);
+
+  const categories = [
+    'commercial',
+    'catering',
+    'accommodation',
+    'healthcare',
+    'education',
+    'service.financial',
+    'service.vehicle.fuel',
+    'service.post',
+    'public_transport.train',
+    'sport.stadium',
+    'office',
+    'religion.place_of_worship'
+  ].join(',');
+
+  try {
+    const url = `https://api.geoapify.com/v2/places?categories=${encodeURIComponent(categories)}&filter=circle:${lon.toFixed(5)},${lat.toFixed(5)},${rayonMetres}&limit=80&lang=fr&apiKey=${encodeURIComponent(cleApi)}`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const features = Array.isArray(data.features) ? data.features : [];
+    const buildings = [];
+    const trainStations = [];
+
+    features.forEach((f, idx) => {
+      const props = f.properties || {};
+      const pLat = typeof props.lat === 'number' ? props.lat : f.geometry?.coordinates?.[1];
+      const pLon = typeof props.lon === 'number' ? props.lon : f.geometry?.coordinates?.[0];
+      const nom = (props.name || '').trim();
+      if (typeof pLat !== 'number' || typeof pLon !== 'number' || !nom) return;
+
+      const [px, pz] = projeterGeoVersLocal(pLat, pLon, origineGeo);
+      const cls = classerCategoriesGeoapify(props.categories);
+      const idUnique = `geoapify_${props.place_id || `${idx}_${Math.round(px)}_${Math.round(pz)}`}`;
+
+      if (cls.estGare) {
+        trainStations.push({ id: idUnique, x: px, z: pz, name: nom });
+        return;
+      }
+
+      const cCle = obtenirCleBadgeCanonique(cls.icon, cls.category);
+      const libelleComplet = `${cls.icon} ${nom}`;
+      const r = 0.7;
+      buildings.push({
+        id: idUnique,
+        footprint: [
+          [px - r, pz - r],
+          [px + r, pz - r],
+          [px + r, pz + r],
+          [px - r, pz + r]
+        ],
+        height: 4,
+        levels: 1,
+        typology: cls.category.toUpperCase(),
+        themeKey: cls.themeKey,
+        categoryKeys: [cCle],
+        activityLabelsByKey: { [cCle]: libelleComplet },
+        label: libelleComplet,
+        subLabel: cls.category.toUpperCase(),
+        isPoi: true,
+        isStandalonePoi: true,
+        source: 'geoapify'
+      });
+    });
+
+    const bloc = {
+      buildings,
+      roads: [],
+      tramTracks: [],
+      tramStops: [],
+      busStops: [],
+      trainStations,
+      airports: [],
+      runways: [],
+      trees: [],
+      mountains: [],
+      ridges: [],
+      tunnels: [],
+      waterPolygons: [],
+      coastlines: [],
+      communePolygons: []
+    };
+    cacheGeoapifyPlaces.set(cleCache, bloc);
+    return bloc;
+  } catch {
+    return null;
   }
 }
 
@@ -913,48 +1174,4 @@ export function creerQuartierVideNeutre(libelleRue) {
     typologyThemesMap: {},
     avgLevels: 4
   };
-}
-
-// Découpe une ville en secteurs carrés pour le chargement intégral
-export function construireSecteursVilleDepuisBbox(villeBbox, origineGeo, anneauMax = 3) {
-  const pas = 195;
-  const demiLargeur = 102;
-  const secteurs = [];
-
-  if (Array.isArray(villeBbox) && villeBbox.length === 4) {
-    const [sLat, wLon, nLat, eLon] = villeBbox;
-    const [minX, maxZ] = projeterGeoVersLocal(sLat, wLon, origineGeo);
-    const [maxX, minZ] = projeterGeoVersLocal(nLat, eLon, origineGeo);
-    const xDebut = Math.max(-1600, Math.min(minX, maxX));
-    const xFin = Math.min(1600, Math.max(minX, maxX));
-    const zDebut = Math.max(-1600, Math.min(minZ, maxZ));
-    const zFin = Math.min(1600, Math.max(minZ, maxZ));
-
-    for (let x = xDebut; x <= xFin + pas * 0.4; x += pas) {
-      for (let z = zDebut; z <= zFin + pas * 0.4; z += pas) {
-        secteurs.push({ x, z, dist: Math.hypot(x, z), halfSpan: demiLargeur });
-      }
-    }
-  }
-
-  if (secteurs.length < 9) {
-    for (let r = 1; r <= anneauMax; r++) {
-      for (let dx = -r; dx <= r; dx++) {
-        for (let dz = -r; dz <= r; dz++) {
-          if (Math.max(Math.abs(dx), Math.abs(dz)) === r) {
-            secteurs.push({ x: dx * pas, z: dz * pas, dist: Math.hypot(dx, dz), halfSpan: demiLargeur });
-          }
-        }
-      }
-    }
-  }
-
-  return secteurs.sort((a, b) => a.dist - b.dist).slice(0, 121);
-}
-
-// Calcule la boîte englobante GPS d'un secteur local
-export function calculerBboxSecteur(centreX, centreZ, demiLargeurLocale = 102, origineGeo) {
-  const nw = deprojeterLocalVersGeo(centreX - demiLargeurLocale, centreZ - demiLargeurLocale, origineGeo);
-  const se = deprojeterLocalVersGeo(centreX + demiLargeurLocale, centreZ + demiLargeurLocale, origineGeo);
-  return [Math.min(nw.lat, se.lat), Math.min(nw.lon, se.lon), Math.max(nw.lat, se.lat), Math.max(nw.lon, se.lon)];
 }

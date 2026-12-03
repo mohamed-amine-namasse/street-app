@@ -3,5 +3,15 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()]
+  plugins: [react(), tailwindcss()],
+  optimizeDeps: {
+    exclude: [
+      '@bitruvius/sdk-maplibre',
+      '@bitruvius/tiles3d',
+      '@bitruvius/tiles3d-mesh',
+      '@bitruvius/draco',
+      '@bitruvius/ktx2',
+      '@bitruvius/mesh'
+    ]
+  }
 });
