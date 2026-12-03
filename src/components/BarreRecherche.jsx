@@ -61,7 +61,10 @@ export function BarreRecherche({
     <footer className="fixed bottom-6 sm:bottom-5 left-3 right-3 z-20 flex flex-col items-center gap-2 pointer-events-none">
       <div ref={conteneurRef} className="relative w-full max-w-xl pointer-events-auto">
         {champActif && suggestions.length > 0 && (
-          <div className="absolute left-0 right-0 bottom-full mb-1.5 glass-panel rounded-2xl overflow-y-auto ds-scrollbar z-40 max-h-52 shadow-2xl">
+          <div
+            onWheel={e => e.stopPropagation()}
+            className="absolute left-0 right-0 bottom-full mb-1.5 glass-panel rounded-2xl overflow-y-scroll overflow-x-hidden ds-scrollbar overscroll-contain touch-pan-y z-40 max-h-40 shadow-2xl"
+          >
             {suggestions.map(s => (
               <button
                 key={s.id}

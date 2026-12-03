@@ -319,8 +319,7 @@ export function VueSatelliteMapLibre({
         'white-space:nowrap',
         'will-change:transform'
       ].join(';');
-      const codePremier = station.lignes?.[0]?.libelle || station.modePrincipal;
-      btn.textContent = `${station.icone} ${station.nom} · ${codePremier}`;
+      btn.textContent = `${station.icone} ${station.nom}`;
       boutonsStationsRef.current.set(station.id, btn);
 
       btn.addEventListener('click', e => {

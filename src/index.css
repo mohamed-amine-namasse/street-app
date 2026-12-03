@@ -61,26 +61,26 @@ body,
 }
 
 .ds-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  touch-action: pan-y;
 }
 
 .ds-scrollbar::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 
 .ds-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgba(15, 23, 42, 0.55);
+  border-radius: 9999px;
 }
 
 .ds-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.35);
+  background-color: rgba(56, 189, 248, 0.5);
   border-radius: 9999px;
 }
 
 .ds-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(245, 158, 11, 0.55);
+  background-color: rgba(245, 158, 11, 0.75);
 }
 
 @keyframes pulseGlow {

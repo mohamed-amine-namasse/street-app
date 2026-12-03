@@ -1,5 +1,13 @@
 // Service de calcul d'itinéraire multimodal (Transports IDFM, Marche, Vélo, Voiture) et autocomplétion
-import { calculerItineraireTransportCommun, obtenirStationsInitialesParis } from './transportsParis.js';
+import {
+  BORNES_PARIS,
+  calculerItinerairesTransportCommun,
+  estDansParis,
+  obtenirStationsInitialesParis
+} from './transportsParis.js';
+
+const BBOX_IDF = `${BORNES_PARIS[0][0]},${BORNES_PARIS[0][1]},${BORNES_PARIS[1][0]},${BORNES_PARIS[1][1]}`;
+const VIEWBOX_NOMINATIM_IDF = `${BORNES_PARIS[0][0]},${BORNES_PARIS[1][1]},${BORNES_PARIS[1][0]},${BORNES_PARIS[0][1]}`;
 
 // Formate une distance en mètres ou kilomètres pour l'affichage
 export function formaterDistance(metres) {
@@ -48,12 +56,14 @@ export async function suggererAdresses(requete, biaisGeo = null, stationsConnues
       biaisGeo && typeof biaisGeo.lat === 'number' && typeof biaisGeo.lon === 'number'
         ? `&lat=${biaisGeo.lat}&lon=${biaisGeo.lon}`
         : '';
-    const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(texte)}&limit=5&lang=fr${biaisPhoton}`);
+    const res = await fetch(
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(texte)}&limit=5&lang=fr&bbox=${BBOX_IDF}${biaisPhoton}`
+    );
     if (res.ok) {
       const data = await res.json();
       const features = data?.features || [];
-      if (features.length > 0) {
-        return [...correspondancesStations, ...features.map((f, idx) => {
+      const adressesIdf = features
+        .map((f, idx) => {
           const p = f.properties || {};
           const [lon, lat] = f.geometry?.coordinates || [0, 0];
           const rueOuNom = [p.housenumber, p.street].filter(Boolean).join(' ') || p.name || texte;
@@ -65,7 +75,10 @@ export async function suggererAdresses(requete, biaisGeo = null, stationsConnues
             lat: Number(lat),
             lon: Number(lon)
           };
-        })].slice(0, 6);
+        })
+        .filter(s => estDansParis(s.lat, s.lon));
+      if (adressesIdf.length > 0) {
+        return [...correspondancesStations, ...adressesIdf].slice(0, 6);
       }
     }
   } catch {
@@ -74,23 +87,26 @@ export async function suggererAdresses(requete, biaisGeo = null, stationsConnues
 
   try {
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(texte)}`,
+      `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&viewbox=${VIEWBOX_NOMINATIM_IDF}&bounded=1&q=${encodeURIComponent(texte)}`,
       { headers: { 'Accept-Language': 'fr' } }
     );
     if (res.ok) {
       const arr = await res.json();
-      return [...correspondancesStations, ...(arr || []).map((item, idx) => {
-        const addr = item.address || {};
-        const rue = addr.road || addr.pedestrian || item.name || texte;
-        const ville = addr.city || addr.town || addr.village || addr.municipality || '';
-        return {
-          id: `nom-${item.place_id || idx}`,
-          libelle: rue,
-          sousTitre: [ville, addr.country].filter(Boolean).join(', ') || item.display_name,
-          lat: parseFloat(item.lat),
-          lon: parseFloat(item.lon)
-        };
-      })].slice(0, 6);
+      const adressesIdf = (arr || [])
+        .map((item, idx) => {
+          const addr = item.address || {};
+          const rue = addr.road || addr.pedestrian || item.name || texte;
+          const ville = addr.city || addr.town || addr.village || addr.municipality || '';
+          return {
+            id: `nom-${item.place_id || idx}`,
+            libelle: rue,
+            sousTitre: [ville, addr.country].filter(Boolean).join(', ') || item.display_name,
+            lat: parseFloat(item.lat),
+            lon: parseFloat(item.lon)
+          };
+        })
+        .filter(s => estDansParis(s.lat, s.lon));
+      return [...correspondancesStations, ...adressesIdf].slice(0, 6);
     }
   } catch {
     return correspondancesStations;
@@ -131,72 +147,84 @@ function traduireManoeuvreOsrm(maneuver, nomRue) {
   return `Continuer ${dirTexte}${voie}`.trim();
 }
 
-// Calcule un itinéraire selon le mode choisi : 'transport' (Métro/Train/Bus), 'marche', 'velo' ou 'voiture'
-export async function calculerItineraire({ depart, arrivee, mode = 'transport', stations = [] }) {
+// Calcule jusqu'à 3 propositions d'itinéraires selon le mode choisi : 'transport', 'marche', 'velo' ou 'voiture'
+export async function calculerItineraires({ depart, arrivee, mode = 'transport', stations = [] }) {
   if (!depart || !arrivee) {
     throw new Error('Veuillez sélectionner un point de départ et une destination');
   }
+  if (!estDansParis(depart.lat, depart.lon) || !estDansParis(arrivee.lat, arrivee.lon)) {
+    throw new Error("Itinéraires limités à l'Île-de-France uniquement");
+  }
 
   if (mode === 'transport') {
-    return calculerItineraireTransportCommun({ depart, arrivee, stations });
+    return calculerItinerairesTransportCommun({ depart, arrivee, stations });
   }
 
   const couleurMode = mode === 'marche' ? '#38bdf8' : mode === 'velo' ? '#10b981' : '#4285F4';
   const iconeMode = mode === 'marche' ? '🚶' : mode === 'velo' ? '🚲' : '🚗';
   const profilOsrm = mode === 'marche' ? 'foot' : mode === 'velo' ? 'bike' : 'driving';
 
-  const urlOsrm = `https://router.project-osrm.org/route/v1/${profilOsrm}/${depart.lon},${depart.lat};${arrivee.lon},${arrivee.lat}?overview=full&geometries=geojson&steps=true`;
+  const urlOsrm = `https://router.project-osrm.org/route/v1/${profilOsrm}/${depart.lon},${depart.lat};${arrivee.lon},${arrivee.lat}?overview=full&geometries=geojson&steps=true&alternatives=true`;
   const resOsrm = await fetch(urlOsrm);
   if (!resOsrm.ok) {
     throw new Error('Impossible de joindre le service de calcul d’itinéraire');
   }
   const dataOsrm = await resOsrm.json();
-  const route = dataOsrm?.routes?.[0];
-  if (!route || !route.geometry) {
+  const routes = (dataOsrm?.routes || []).filter(r => r && r.geometry).slice(0, 3);
+  if (routes.length === 0) {
     throw new Error('Aucun itinéraire trouvé entre ces deux points');
   }
 
-  // OSRM public de démo utilise parfois des vitesses autoroutières : ajuste les durées piéton/vélo de façon réaliste
-  const facteurDuree =
-    mode === 'marche'
-      ? Math.round(Number(route.distance) / 1.3)
-      : mode === 'velo'
-        ? Math.round(Number(route.distance) / 4.2)
-        : Number(route.duration) || 0;
+  return routes.map((route, routeIdx) => {
+    // OSRM public de démo utilise parfois des vitesses autoroutières : ajuste les durées piéton/vélo de façon réaliste
+    const facteurDuree =
+      mode === 'marche'
+        ? Math.round(Number(route.distance) / 1.3)
+        : mode === 'velo'
+          ? Math.round(Number(route.distance) / 4.2)
+          : Number(route.duration) || 0;
 
-  const etapes = [];
-  (route.legs || []).forEach((leg, legIdx) => {
-    (leg.steps || []).forEach((step, stepIdx) => {
-      const loc = step.maneuver?.location || [depart.lon, depart.lat];
-      const distStep = Number(step.distance) || 0;
-      etapes.push({
-        id: `osrm-${legIdx}-${stepIdx}`,
-        icone: iconeMode,
-        instruction: traduireManoeuvreOsrm(step.maneuver, step.name),
-        distanceMetres: distStep,
-        dureeSecondes:
-          mode === 'marche'
-            ? Math.round(distStep / 1.3)
-            : mode === 'velo'
-              ? Math.round(distStep / 4.2)
-              : Number(step.duration) || 0,
-        coordonnees: { lon: loc[0], lat: loc[1] }
+    const etapes = [];
+    (route.legs || []).forEach((leg, legIdx) => {
+      (leg.steps || []).forEach((step, stepIdx) => {
+        const loc = step.maneuver?.location || [depart.lon, depart.lat];
+        const distStep = Number(step.distance) || 0;
+        etapes.push({
+          id: `osrm-${routeIdx}-${legIdx}-${stepIdx}`,
+          icone: iconeMode,
+          instruction: traduireManoeuvreOsrm(step.maneuver, step.name),
+          distanceMetres: distStep,
+          dureeSecondes:
+            mode === 'marche'
+              ? Math.round(distStep / 1.3)
+              : mode === 'velo'
+                ? Math.round(distStep / 4.2)
+                : Number(step.duration) || 0,
+          coordonnees: { lon: loc[0], lat: loc[1] }
+        });
       });
     });
-  });
 
-  return {
-    source: 'OSRM',
-    mode,
-    distanceMetres: Number(route.distance) || 0,
-    dureeSecondes: facteurDuree,
-    geometrie: {
-      type: 'Feature',
-      properties: { mode, couleur: couleurMode, pointille: mode === 'marche' },
-      geometry: route.geometry
-    },
-    etapes,
-    depart,
-    arrivee
-  };
+    return {
+      id: `osrm-route-${routeIdx}`,
+      source: 'OSRM',
+      mode,
+      resumeLigne: `Option ${routeIdx + 1}`,
+      distanceMetres: Number(route.distance) || 0,
+      dureeSecondes: facteurDuree,
+      geometrie: {
+        type: 'Feature',
+        properties: { mode, couleur: couleurMode, pointille: mode === 'marche' },
+        geometry: route.geometry
+      },
+      etapes,
+      depart,
+      arrivee
+    };
+  });
+}
+
+export async function calculerItineraire(params) {
+  const liste = await calculerItineraires(params);
+  return liste[0];
 }

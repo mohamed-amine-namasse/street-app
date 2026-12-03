@@ -22,7 +22,7 @@ export const cacheBlocsOsm = new Map();
 // Géocode une adresse ou une ville (Nominatim -> Photon -> API Adresse)
 export async function geocoderAdresse(requete) {
   try {
-    const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&q=${encodeURIComponent(requete)}`;
+    const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&viewbox=1.44,49.25,3.56,48.12&bounded=1&q=${encodeURIComponent(requete)}`;
     const nomRes = await fetch(nomUrl, { headers: { 'Accept-Language': 'fr' } });
     if (nomRes.ok) {
       const arr = await nomRes.json();
@@ -53,7 +53,9 @@ export async function geocoderAdresse(requete) {
   }
 
   try {
-    const phRes = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(requete)}&limit=1`);
+    const phRes = await fetch(
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(requete)}&limit=1&bbox=1.44,48.12,3.56,49.25`
+    );
     if (phRes.ok) {
       const phData = await phRes.json();
       console.log('[Photon]', phData);

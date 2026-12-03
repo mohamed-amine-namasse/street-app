@@ -5,7 +5,6 @@ export function BarreSuperieure({
   ficheVisible,
   itineraireVisible,
   onLocaliser,
-  onRecentrer,
   onBasculerPlan,
   onBasculerFiche,
   onBasculerItineraire
@@ -42,14 +41,6 @@ export function BarreSuperieure({
             />
           </svg>
           <span>Ma position</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onRecentrer}
-          className="shrink-0 glass-panel hover:bg-white/10 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium text-zinc-200"
-        >
-          Recentrer Paris
         </button>
 
         <button

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  calculerItineraire,
+  calculerItineraires,
   formaterDistance,
   formaterDuree,
   suggererAdresses
@@ -37,9 +37,55 @@ export function PanneauItineraire({
   const [suggestionsArrivee, setSuggestionsArrivee] = useState([]);
   const [champActif, setChampActif] = useState(null);
   const [calculEnCours, setCalculEnCours] = useState(false);
+  const [propositions, setPropositions] = useState([]);
+  const [indexSuggestion, setIndexSuggestion] = useState(-1);
 
   const minuteurDepartRef = useRef(null);
   const minuteurArriveeRef = useRef(null);
+  const refsSuggestionsDepart = useRef([]);
+  const refsSuggestionsArrivee = useRef([]);
+
+  const selectionnerDepart = s => {
+    setPointDepart(s);
+    setTexteDepart(s.libelle);
+    setSuggestionsDepart([]);
+    setChampActif(null);
+    setIndexSuggestion(-1);
+    if (pointArrivee) lancerCalcul(s, pointArrivee);
+  };
+
+  const selectionnerArrivee = s => {
+    setPointArrivee(s);
+    setTexteArrivee(s.libelle);
+    setSuggestionsArrivee([]);
+    setChampActif(null);
+    setIndexSuggestion(-1);
+    if (pointDepart) lancerCalcul(pointDepart, s);
+  };
+
+  const gererClavierSuggestions = (e, liste, refsListe, onChoisir, onEntreeDefaut) => {
+    if (e.key === 'ArrowDown' && liste.length > 0) {
+      e.preventDefault();
+      const suivant = Math.min(indexSuggestion + 1, liste.length - 1);
+      setIndexSuggestion(suivant);
+      refsListe.current[suivant]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'ArrowUp' && liste.length > 0) {
+      e.preventDefault();
+      const precedent = Math.max(indexSuggestion - 1, 0);
+      setIndexSuggestion(precedent);
+      refsListe.current[precedent]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (indexSuggestion >= 0 && liste[indexSuggestion]) {
+        onChoisir(liste[indexSuggestion]);
+      } else {
+        onEntreeDefaut?.();
+      }
+    } else if (e.key === 'Escape') {
+      setChampActif(null);
+      setIndexSuggestion(-1);
+    }
+  };
 
   const lancerCalcul = async (dep = pointDepart, arr = pointArrivee, modeChoisi = modeTrajet) => {
     let departResolu = dep;
@@ -69,13 +115,14 @@ export function PanneauItineraire({
 
     setCalculEnCours(true);
     try {
-      const resultat = await calculerItineraire({
+      const liste = await calculerItineraires({
         depart: departResolu,
         arrivee: arriveeResolue,
         mode: modeChoisi,
         stations
       });
-      onDefinirItineraire?.(resultat);
+      setPropositions(liste);
+      onDefinirItineraire?.(liste[0] || null);
     } catch (err) {
       onToast?.(err?.message || "Erreur lors du calcul de l'itinéraire");
     } finally {
@@ -190,6 +237,7 @@ export function PanneauItineraire({
     setTexteArrivee('');
     setSuggestionsDepart([]);
     setSuggestionsArrivee([]);
+    setPropositions([]);
     onDefinirItineraire?.(null);
   };
 
@@ -198,7 +246,9 @@ export function PanneauItineraire({
   return (
     <aside
       aria-label="Calculateur d'itinéraire"
-      className="fixed top-40 sm:top-28 left-2.5 sm:left-3 z-30 glass-panel rounded-2xl p-3 w-[calc(100vw-1.25rem)] sm:w-84 max-h-[calc(100vh-18.5rem)] sm:max-h-[calc(100vh-12rem)] overflow-y-auto ds-scrollbar flex flex-col gap-2.5 pointer-events-auto shadow-2xl"
+      tabIndex={0}
+      onWheel={e => e.stopPropagation()}
+      className="fixed top-40 sm:top-28 left-2.5 sm:left-3 z-30 glass-panel rounded-2xl p-3 w-[calc(100vw-1.25rem)] sm:w-84 max-h-[calc(100vh-18.5rem)] sm:max-h-[calc(100vh-12rem)] overflow-y-auto no-scrollbar touch-pan-y flex flex-col gap-2.5 pointer-events-auto shadow-2xl focus:outline-none"
     >
       {/* En-tête */}
       <div className="flex items-center justify-between gap-2">
@@ -247,11 +297,10 @@ export function PanneauItineraire({
                   lancerCalcul(pointDepart, pointArrivee, m.cle);
                 }
               }}
-              className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg text-[10px] font-medium transition ${
-                actif
-                  ? 'bg-sky-500 text-slate-950 font-bold shadow'
-                  : 'text-zinc-300 hover:text-white hover:bg-white/10'
-              }`}
+              className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg text-[10px] font-medium transition ${actif
+                ? 'bg-sky-500 text-slate-950 font-bold shadow'
+                : 'text-zinc-300 hover:text-white hover:bg-white/10'
+                }`}
             >
               <span className="text-sm leading-none mb-0.5">{m.icone}</span>
               <span>{m.libelle}</span>
@@ -262,7 +311,7 @@ export function PanneauItineraire({
 
       {/* Champs Départ / Arrivée */}
       <div className="relative flex items-center gap-1.5">
-        <div className="flex-1 flex flex-col gap-1.5">
+        <div className="flex-1 min-w-0 flex flex-col gap-1.5">
           {/* Départ */}
           <div className="relative">
             <div className="flex items-center gap-1.5 bg-slate-900/80 border border-white/15 focus-within:border-sky-400 rounded-xl px-2.5 py-1.5">
@@ -270,11 +319,21 @@ export function PanneauItineraire({
               <input
                 type="text"
                 value={texteDepart}
-                onFocus={() => setChampActif('depart')}
+                onFocus={() => {
+                  setChampActif('depart');
+                  setIndexSuggestion(-1);
+                }}
                 onChange={e => {
                   setTexteDepart(e.target.value);
                   setPointDepart(null);
+                  setIndexSuggestion(-1);
                 }}
+                onKeyDown={e =>
+                  gererClavierSuggestions(e, suggestionsDepart, refsSuggestionsDepart, selectionnerDepart, () => {
+                    setChampActif(null);
+                    lancerCalcul();
+                  })
+                }
                 placeholder="Départ (station ou adresse)..."
                 aria-label="Point de départ"
                 className="w-full bg-transparent text-xs text-white placeholder-zinc-400 focus:outline-none"
@@ -290,19 +349,21 @@ export function PanneauItineraire({
               </button>
             </div>
             {champActif === 'depart' && suggestionsDepart.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1 glass-panel rounded-xl overflow-y-auto ds-scrollbar z-40 max-h-44 shadow-2xl">
-                {suggestionsDepart.map(s => (
+              <div
+                tabIndex={0}
+                onWheel={e => e.stopPropagation()}
+                className="mt-1 glass-panel rounded-xl overflow-y-scroll overflow-x-hidden ds-scrollbar overscroll-contain touch-pan-y max-h-36 shadow-2xl focus:outline-none"
+              >
+                {suggestionsDepart.map((s, idx) => (
                   <button
                     key={s.id}
-                    type="button"
-                    onClick={() => {
-                      setPointDepart(s);
-                      setTexteDepart(s.libelle);
-                      setSuggestionsDepart([]);
-                      setChampActif(null);
-                      if (pointArrivee) lancerCalcul(s, pointArrivee);
+                    ref={el => {
+                      refsSuggestionsDepart.current[idx] = el;
                     }}
-                    className="w-full text-left px-2.5 py-1.5 hover:bg-sky-500/20 border-b border-white/5 last:border-none"
+                    type="button"
+                    onClick={() => selectionnerDepart(s)}
+                    className={`w-full text-left px-2.5 py-1.5 border-b border-white/5 last:border-none transition ${idx === indexSuggestion ? 'bg-sky-500/30' : 'hover:bg-sky-500/20'
+                      }`}
                   >
                     <div className="text-[11px] text-white font-medium truncate">{s.libelle}</div>
                     {s.sousTitre && <div className="text-[10px] text-zinc-400 truncate">{s.sousTitre}</div>}
@@ -319,37 +380,42 @@ export function PanneauItineraire({
               <input
                 type="text"
                 value={texteArrivee}
-                onFocus={() => setChampActif('arrivee')}
+                onFocus={() => {
+                  setChampActif('arrivee');
+                  setIndexSuggestion(-1);
+                }}
                 onChange={e => {
                   setTexteArrivee(e.target.value);
                   setPointArrivee(null);
+                  setIndexSuggestion(-1);
                 }}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
+                onKeyDown={e =>
+                  gererClavierSuggestions(e, suggestionsArrivee, refsSuggestionsArrivee, selectionnerArrivee, () => {
                     setChampActif(null);
                     lancerCalcul();
-                  }
-                }}
+                  })
+                }
                 placeholder="Destination (station ou adresse)..."
                 aria-label="Destination"
                 className="w-full bg-transparent text-xs text-white placeholder-zinc-400 focus:outline-none"
               />
             </div>
             {champActif === 'arrivee' && suggestionsArrivee.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1 glass-panel rounded-xl overflow-y-auto ds-scrollbar z-40 max-h-44 shadow-2xl">
-                {suggestionsArrivee.map(s => (
+              <div
+                tabIndex={0}
+                onWheel={e => e.stopPropagation()}
+                className="mt-1 glass-panel rounded-xl overflow-y-scroll overflow-x-hidden ds-scrollbar overscroll-contain touch-pan-y max-h-36 shadow-2xl focus:outline-none"
+              >
+                {suggestionsArrivee.map((s, idx) => (
                   <button
                     key={s.id}
-                    type="button"
-                    onClick={() => {
-                      setPointArrivee(s);
-                      setTexteArrivee(s.libelle);
-                      setSuggestionsArrivee([]);
-                      setChampActif(null);
-                      if (pointDepart) lancerCalcul(pointDepart, s);
+                    ref={el => {
+                      refsSuggestionsArrivee.current[idx] = el;
                     }}
-                    className="w-full text-left px-2.5 py-1.5 hover:bg-sky-500/20 border-b border-white/5 last:border-none"
+                    type="button"
+                    onClick={() => selectionnerArrivee(s)}
+                    className={`w-full text-left px-2.5 py-1.5 border-b border-white/5 last:border-none transition ${idx === indexSuggestion ? 'bg-sky-500/30' : 'hover:bg-sky-500/20'
+                      }`}
                   >
                     <div className="text-[11px] text-white font-medium truncate">{s.libelle}</div>
                     {s.sousTitre && <div className="text-[10px] text-zinc-400 truncate">{s.sousTitre}</div>}
@@ -385,10 +451,64 @@ export function PanneauItineraire({
         {calculEnCours ? 'Calcul en cours...' : "Rechercher l'itinéraire"}
       </button>
 
-      {/* Résumé + Étapes détaillées */}
+      {/* Résumé + Propositions + Étapes détaillées */}
       {itineraireActif && (
-        <div className="flex flex-col gap-2 pt-1 border-t border-white/10 overflow-hidden">
-          <div className="flex items-center justify-between gap-2 bg-sky-500/15 border border-sky-400/30 rounded-xl px-3 py-2">
+        <div className="flex flex-col gap-2 pt-1 border-t border-white/10 shrink-0">
+          {propositions.length > 1 && (
+            <div className="flex flex-col gap-1">
+              <span className="text-[10px] font-mono-tech uppercase tracking-wider text-zinc-400">
+                Propositions ({propositions.length})
+              </span>
+              <div className="flex flex-col gap-1">
+                {propositions.map((prop, idx) => {
+                  const estActif =
+                    (itineraireActif.id && prop.id === itineraireActif.id) ||
+                    (!itineraireActif.id && idx === 0);
+                  return (
+                    <button
+                      key={prop.id || idx}
+                      type="button"
+                      onClick={() => onDefinirItineraire?.(prop)}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-xl border transition active:scale-[0.99] flex items-center justify-between gap-2 ${estActif
+                        ? 'bg-sky-500/20 border-sky-400/60 text-white'
+                        : 'bg-white/5 hover:bg-white/10 border-white/10 text-zinc-200'
+                        }`}
+                    >
+                      <div className="min-w-0 flex flex-wrap items-center gap-1">
+                        {Array.isArray(prop.lignesApercu) && prop.lignesApercu.length > 0 ? (
+                          prop.lignesApercu.map((l, lIdx) => (
+                            <span key={`${prop.id}-l-${lIdx}`} className="inline-flex items-center gap-1">
+                              {lIdx > 0 && <span className="text-[9px] text-zinc-400">→</span>}
+                              <span
+                                style={{ backgroundColor: l.couleur }}
+                                className={obtenirClassePastilleLigne(l.mode, true)}
+                              >
+                                {l.libelle}
+                              </span>
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[11px] font-medium truncate">
+                            {prop.resumeLigne || `Option ${idx + 1}`}
+                          </span>
+                        )}
+                      </div>
+                      <div className="shrink-0 text-right font-mono-tech">
+                        <span className="text-[11px] font-bold text-white">
+                          {formaterDuree(prop.dureeSecondes)}
+                        </span>
+                        <span className="block text-[9px] text-zinc-400">
+                          {formaterDistance(prop.distanceMetres)}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 bg-sky-500/15 border border-sky-400/30 rounded-xl px-3 py-2 shrink-0">
             <div>
               <div className="text-base font-bold text-white leading-tight">
                 {formaterDuree(itineraireActif.dureeSecondes)}
