@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { getVectorDrape, prepareMapLibre, resolveSource, Tiles3DMeshLayer } from '@bitruvius/sdk-maplibre';
@@ -12,11 +12,11 @@ import {
 } from '../utils/carteItineraire.js';
 import { deprojeterLocalVersGeo } from '../utils/geometrieGeo.js';
 
-const CLE_STORAGE_CESIUM_TOKEN = 'urbanscan_cesium_ion_token';
-const CLE_STORAGE_CESIUM_ASSET = 'urbanscan_cesium_asset_id';
-const CLE_STORAGE_GOOGLE_TILES = 'urbanscan_google_map_tiles_key';
-const CLE_STORAGE_GOOGLE_PLACES = 'urbanscan_google_places_key';
-const CLE_STORAGE_URL_TILES = 'urbanscan_bitruvius_tileset_url';
+const ENV_CESIUM_TOKEN = (import.meta.env.VITE_CESIUM_ION_TOKEN || '').trim();
+const ENV_CESIUM_ASSET_ID = (import.meta.env.VITE_CESIUM_ASSET_ID || '2275207').trim();
+const ENV_GOOGLE_MAP_TILES_KEY = (import.meta.env.VITE_GOOGLE_MAP_TILES_KEY || '').trim();
+const ENV_GOOGLE_PLACES_KEY = (import.meta.env.VITE_GOOGLE_PLACES_KEY || '').trim();
+const ENV_BITRUVIUS_TILESET_URL = (import.meta.env.VITE_BITRUVIUS_TILESET_URL || '').trim();
 const STYLE_CARTE_OPENFREEMAP = 'https://tiles.openfreemap.org/styles/liberty';
 
 // Vue 3D propulsée par MapLibre GL JS + Cesium ion / Bitruvius SDK (@bitruvius/sdk-maplibre)
@@ -58,34 +58,6 @@ export function VueSatelliteMapLibre({
   useEffect(() => {
     onDeplacerCarteRef.current = onDeplacerCarte;
   }, [onDeplacerCarte]);
-
-  const [panneauConfigOuvert, setPanneauConfigOuvert] = useState(false);
-  const [cleGoogle, setCleGoogle] = useState(
-    () => import.meta.env.VITE_GOOGLE_MAP_TILES_KEY || localStorage.getItem(CLE_STORAGE_GOOGLE_TILES) || ''
-  );
-  const [cleGooglePlaces, setCleGooglePlaces] = useState(
-    () => import.meta.env.VITE_GOOGLE_PLACES_KEY || localStorage.getItem(CLE_STORAGE_GOOGLE_PLACES) || ''
-  );
-  const [cesiumToken, setCesiumToken] = useState(
-    () => import.meta.env.VITE_CESIUM_ION_TOKEN || localStorage.getItem(CLE_STORAGE_CESIUM_TOKEN) || ''
-  );
-  const [cesiumAssetId, setCesiumAssetId] = useState(
-    () => import.meta.env.VITE_CESIUM_ASSET_ID || localStorage.getItem(CLE_STORAGE_CESIUM_ASSET) || '2275207'
-  );
-  const [urlTilesetPerso, setUrlTilesetPerso] = useState(
-    () => import.meta.env.VITE_BITRUVIUS_TILESET_URL || localStorage.getItem(CLE_STORAGE_URL_TILES) || ''
-  );
-  const [sourceActive, setSourceActive] = useState('vector'); // 'vector' | 'bitruvius' | 'cesium'
-  const cesiumTokenRef = useRef(cesiumToken);
-  const cesiumAssetIdRef = useRef(cesiumAssetId);
-  const cleGoogleRef = useRef(cleGoogle);
-  const urlTilesetPersoRef = useRef(urlTilesetPerso);
-  useEffect(() => {
-    cesiumTokenRef.current = cesiumToken;
-    cesiumAssetIdRef.current = cesiumAssetId;
-    cleGoogleRef.current = cleGoogle;
-    urlTilesetPersoRef.current = urlTilesetPerso;
-  }, [cesiumToken, cesiumAssetId, cleGoogle, urlTilesetPerso]);
 
   const geoCentre = useMemo(() => {
     if (!origineGeo) return { lat: 48.873, lon: 2.332 };
@@ -161,14 +133,14 @@ export function VueSatelliteMapLibre({
           padding: 90
         });
 
-        const urlInit = cleGoogleRef.current.trim()
-          ? `https://tile.googleapis.com/v1/3dtiles/root.json?key=${encodeURIComponent(cleGoogleRef.current.trim())}`
-          : urlTilesetPersoRef.current.trim();
-        if (cesiumTokenRef.current.trim() || urlInit) {
+        const urlInit = ENV_GOOGLE_MAP_TILES_KEY
+          ? `https://tile.googleapis.com/v1/3dtiles/root.json?key=${encodeURIComponent(ENV_GOOGLE_MAP_TILES_KEY)}`
+          : ENV_BITRUVIUS_TILESET_URL;
+        if (ENV_CESIUM_TOKEN || urlInit) {
           chargerCoucheBitruvius(carte, {
             urlTileset: urlInit,
-            tokenCesium: cesiumTokenRef.current.trim(),
-            assetIdCesium: cesiumAssetIdRef.current.trim() || '2275207',
+            tokenCesium: ENV_CESIUM_TOKEN,
+            assetIdCesium: ENV_CESIUM_ASSET_ID || '2275207',
             centre: derniereCibleEnvoyeRef.current
           });
         }
@@ -226,7 +198,6 @@ export function VueSatelliteMapLibre({
 
     const { urlTileset = '', tokenCesium = '', assetIdCesium = '2275207', centre = geoCentre } = config || {};
     if (!tokenCesium && !urlTileset) {
-      setSourceActive('vector');
       return;
     }
 
@@ -247,7 +218,6 @@ export function VueSatelliteMapLibre({
           maxScreenSpaceError: 4,
           anchor: { lng: centre.lon, lat: centre.lat }
         });
-        setSourceActive('cesium');
         if (onToast) {
           onToast(
             assetNum === 2275207
@@ -263,7 +233,6 @@ export function VueSatelliteMapLibre({
           maxScreenSpaceError: 4,
           anchor: { lng: centre.lon, lat: centre.lat }
         });
-        setSourceActive('bitruvius');
         if (onToast) onToast('🛰️ Couche 3D Tiles activée');
       }
 
@@ -273,7 +242,6 @@ export function VueSatelliteMapLibre({
       basculerExtrusionsStyle(false);
     } catch (err) {
       console.error('[Cesium / Bitruvius]', err);
-      setSourceActive('satellite');
       if (onToast) onToast(`⚠️ Erreur Cesium / 3D Tiles : ${err?.message || 'token ou asset invalide'}`);
     }
   };
@@ -451,7 +419,7 @@ export function VueSatelliteMapLibre({
       nettoyer();
       marqueursStationsRef.current = [];
     };
-  }, [stationsTransport, sourceActive]);
+  }, [stationsTransport]);
 
   // Fait clignoter la pastille de la station sélectionnée
   useEffect(() => {
@@ -489,9 +457,9 @@ export function VueSatelliteMapLibre({
     }
   }, [positionUtilisateurGeo]);
 
-  // Collecte automatique des lieux Google Maps (Places API New) si une clé Google Places est renseignée
+  // Collecte automatique des lieux Google Maps (Places API New) si une clé est configurée dans .env
   useEffect(() => {
-    const cleEffective = (cleGooglePlaces || cleGoogle || '').trim();
+    const cleEffective = ENV_GOOGLE_PLACES_KEY || ENV_GOOGLE_MAP_TILES_KEY;
     if (!cleEffective || !origineGeo || !geoCentre || !onAjouterLieuxGoogle) return;
     let annule = false;
     const timer = setTimeout(async () => {
@@ -504,7 +472,7 @@ export function VueSatelliteMapLibre({
       annule = true;
       clearTimeout(timer);
     };
-  }, [cleGooglePlaces, cleGoogle, geoCentre, origineGeo, onAjouterLieuxGoogle]);
+  }, [geoCentre, origineGeo, onAjouterLieuxGoogle]);
 
   // Met à jour l'itinéraire et recadre la vue principale
   useEffect(() => {
@@ -521,183 +489,9 @@ export function VueSatelliteMapLibre({
     getVectorDrape(carte)?.refresh();
   }, [itineraireActif]);
 
-  const appliquerConfigGoogle = e => {
-    e.preventDefault();
-    const tokenIon = cesiumToken.trim();
-    const assetIon = cesiumAssetId.trim() || '2275207';
-    const cleTiles = cleGoogle.trim();
-    const clePlaces = cleGooglePlaces.trim();
-    const urlPropre = urlTilesetPerso.trim();
-    localStorage.setItem(CLE_STORAGE_CESIUM_TOKEN, tokenIon);
-    localStorage.setItem(CLE_STORAGE_CESIUM_ASSET, assetIon);
-    localStorage.setItem(CLE_STORAGE_GOOGLE_TILES, cleTiles);
-    localStorage.setItem(CLE_STORAGE_GOOGLE_PLACES, clePlaces);
-    localStorage.setItem(CLE_STORAGE_URL_TILES, urlPropre);
-    const urlFinale = cleTiles
-      ? `https://tile.googleapis.com/v1/3dtiles/root.json?key=${encodeURIComponent(cleTiles)}`
-      : urlPropre;
-    chargerCoucheBitruvius(carteRef.current, {
-      urlTileset: urlFinale,
-      tokenCesium: tokenIon,
-      assetIdCesium: assetIon,
-      centre: geoCentre
-    });
-    if (!tokenIon && (clePlaces || cleTiles)) {
-      if (onToast) onToast('📍 Collecte des lieux Google Maps activée');
-    }
-    setPanneauConfigOuvert(false);
-  };
-
   return (
     <div className="fixed inset-0 z-0 bg-slate-900">
       <div ref={conteneurRef} className="w-full h-full" />
-
-      {/* Contrôle Cesium ion & APIs lieux */}
-      <div className="fixed top-28 sm:top-16 left-2.5 sm:left-3 z-20 flex flex-col items-start gap-1.5 pointer-events-auto">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setPanneauConfigOuvert(v => !v)}
-            aria-expanded={panneauConfigOuvert}
-            className="glass-panel rounded-xl px-2.5 py-1.5 text-[11px] font-mono-tech text-sky-200 border border-sky-400/40 hover:bg-sky-500/20 active:scale-95 transition flex items-center gap-1.5"
-            title="Configurer Cesium ion 3D et Google Places"
-          >
-            <span>⚙️</span>
-            <span>
-              {sourceActive === 'cesium'
-                ? 'Cesium ion 3D ON'
-                : sourceActive === 'bitruvius'
-                  ? '3D Tiles ON'
-                  : cleGooglePlaces.trim()
-                    ? 'Google Places ON'
-                    : 'Cesium / APIs 3D'}
-            </span>
-          </button>
-        </div>
-
-        {panneauConfigOuvert && (
-          <form
-            onSubmit={appliquerConfigGoogle}
-            aria-label="Configuration Cesium ion et APIs 3D"
-            className="glass-panel rounded-2xl p-3 w-[calc(100vw-1.25rem)] max-w-80 border border-sky-400/35 space-y-2 shadow-2xl max-h-[65vh] overflow-y-auto ds-scrollbar"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono-tech uppercase tracking-wider text-sky-300">
-                Cesium ion • Google • 3D Tiles
-              </span>
-              <button
-                type="button"
-                onClick={() => setPanneauConfigOuvert(false)}
-                aria-label="Fermer la configuration 3D"
-                className="text-xs text-zinc-400 hover:text-white px-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="rounded-xl bg-sky-500/10 border border-sky-400/30 p-2 space-y-1.5">
-              <label className="block text-[10px] font-mono-tech text-sky-300">
-                Token Cesium ion (3D Tiles mondial)
-              </label>
-              <input
-                type="password"
-                value={cesiumToken}
-                onChange={e => setCesiumToken(e.target.value)}
-                placeholder="eyJhbGci..."
-                className="w-full bg-slate-950/90 border border-sky-400/30 focus:border-sky-400/70 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none"
-              />
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={cesiumAssetId}
-                  onChange={e => setCesiumAssetId(e.target.value)}
-                  placeholder="Asset ID (ex: 2275207)"
-                  className="w-28 bg-slate-950/90 border border-white/15 focus:border-sky-400/60 rounded-lg px-2 py-1 text-[11px] font-mono-tech text-white focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setCesiumAssetId('2275207')}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-mono-tech border transition ${cesiumAssetId === '2275207'
-                    ? 'bg-amber-500/30 border-amber-400 text-amber-200'
-                    : 'bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10'
-                    }`}
-                  title="Google Photorealistic 3D Tiles via Cesium ion"
-                >
-                  Google 3D
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-mono-tech text-zinc-300 mb-1">
-                Clé Google Places API (optionnel)
-              </label>
-              <input
-                type="password"
-                value={cleGooglePlaces}
-                onChange={e => setCleGooglePlaces(e.target.value)}
-                placeholder="AIza..."
-                className="w-full bg-slate-950/90 border border-white/15 focus:border-sky-400/60 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-mono-tech text-zinc-300 mb-1">
-                Clé Google Map Tiles API (Photorealistic 3D)
-              </label>
-              <input
-                type="password"
-                value={cleGoogle}
-                onChange={e => setCleGoogle(e.target.value)}
-                placeholder="AIza..."
-                className="w-full bg-slate-950/90 border border-white/15 focus:border-sky-400/60 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-mono-tech text-zinc-300 mb-1">
-                Ou URL tileset.json 3D Tiles (Open Data)
-              </label>
-              <input
-                type="url"
-                value={urlTilesetPerso}
-                onChange={e => setUrlTilesetPerso(e.target.value)}
-                placeholder="https://.../tileset.json"
-                className="w-full bg-slate-950/90 border border-white/15 focus:border-sky-400/60 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setCesiumToken('');
-                  setCesiumAssetId('2275207');
-                  setCleGoogle('');
-                  setCleGooglePlaces('');
-                  setUrlTilesetPerso('');
-                  localStorage.removeItem(CLE_STORAGE_CESIUM_TOKEN);
-                  localStorage.removeItem(CLE_STORAGE_CESIUM_ASSET);
-                  localStorage.removeItem(CLE_STORAGE_GOOGLE_TILES);
-                  localStorage.removeItem(CLE_STORAGE_GOOGLE_PLACES);
-                  localStorage.removeItem(CLE_STORAGE_URL_TILES);
-                  chargerCoucheBitruvius(carteRef.current, {});
-                  setPanneauConfigOuvert(false);
-                }}
-                className="text-[10px] font-mono-tech text-zinc-400 hover:text-rose-300 px-2 py-1"
-              >
-                Réinitialiser
-              </button>
-              <button
-                type="submit"
-                className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs rounded-lg px-3 py-1.5 transition active:scale-95"
-              >
-                Appliquer
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
     </div>
   );
 }

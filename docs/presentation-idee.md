@@ -15,4 +15,4 @@ Permettre aux usagers des transports en commun, piétons et cyclistes d'Île-de-
 - `overpass-api.de` (données urbaines OpenStreetMap mises en cache dans IndexedDB)
 
 ## 4. Ce que je ne fais pas (périmètre 5 jours)
-Pas de serveur backend Node.js, pas de création de compte utilisateur, pas de paiement ni d'horaires temps réel de prochains passages : les secteurs OpenStreetMap et réglages locaux restent dans le navigateur (IndexedDB et `localStorage`).
+Pas de serveur backend Node.js, pas de création de compte utilisateur, pas de paiement ni d'horaires temps réel de prochains passages : les secteurs OpenStreetMap restent en cache local dans le navigateur (IndexedDB).
