@@ -14,21 +14,9 @@ Application web interactive sans serveur Node.js permettant d'explorer le résea
 5. Code source : `src/`
 
 ## Installation et lancement en local
-
-### Prérequis
-- **Node.js** (version 18 ou supérieure recommandée)
-- **npm** (inclus avec Node.js)
-
 ```bash
 npm install
 npm run dev
-```
-
-Autres commandes utiles :
-```bash
-npm run lint
-npm run build
-npm run preview
 ```
 
 ## API externe utilisée et fonctionnement
