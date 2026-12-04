@@ -111,7 +111,7 @@ export function assurerCouchesStations2D(carte) {
       minzoom: 12.6,
       layout: {
         'text-field': ['get', 'label'],
-        'text-font': ['Noto Sans Bold', 'Noto Sans Regular'],
+        'text-font': ['Noto Sans Bold'],
         'text-size': ['interpolate', ['linear'], ['zoom'], 12.6, 9.5, 15, 11.5],
         'text-offset': [0, 0.9],
         'text-anchor': 'top',

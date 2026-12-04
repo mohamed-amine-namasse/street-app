@@ -187,10 +187,10 @@ export async function requeteOverpassRapide(requete) {
   const candidats = SERVEURS_OVERPASS.filter(
     url => (miroirsOverpassEnPause.get(url) || 0) <= maintenant
   );
-  const liste = candidats.length > 0 ? candidats : SERVEURS_OVERPASS;
+  if (candidats.length === 0) return null;
 
-  for (let i = 0; i < liste.length; i++) {
-    const url = liste[i];
+  for (let i = 0; i < candidats.length; i++) {
+    const url = candidats[i];
     const ctrl = new AbortController();
     const minuteur = setTimeout(() => ctrl.abort(), 10000);
     try {
