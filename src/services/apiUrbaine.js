@@ -26,7 +26,7 @@ export async function geocoderAdresse(requete) {
     const nomRes = await fetch(nomUrl, { headers: { 'Accept-Language': 'fr' } });
     if (nomRes.ok) {
       const arr = await nomRes.json();
-      console.log('[Nominatim]', arr);
+      //  console.log('[Nominatim]', arr);
       if (Array.isArray(arr) && arr.length > 0) {
         const item = arr[0];
         const addr = item.address || {};
@@ -58,7 +58,7 @@ export async function geocoderAdresse(requete) {
     );
     if (phRes.ok) {
       const phData = await phRes.json();
-      console.log('[Photon]', phData);
+      //  console.log('[Photon]', phData);
       if (phData.features && phData.features.length > 0) {
         const feat = phData.features[0];
         const [lon, lat] = feat.geometry.coordinates;
@@ -83,7 +83,7 @@ export async function geocoderAdresse(requete) {
 
   try {
     const res = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(requete)}&limit=1`);
-    console.log('[API Adresse]', res);
+    //  console.log('[API Adresse]', res);
     if (!res.ok) return null;
     const data = await res.json();
     if (!data.features || data.features.length === 0) return null;
@@ -268,7 +268,7 @@ export async function recupererQuartierOSM(
   );out geom;`;
 
   const data = await requeteOverpassRapide(requete);
-  console.log('[Overpass]', data);
+  //console.log('[Overpass]', data);
   if (!data) return null;
 
   const idsOsm = etatUrbain?.loadedOsmIds || new Set();
@@ -484,8 +484,8 @@ export async function recupererQuartierOSM(
       const poisProches = typo.themeKey === 'gare'
         ? []
         : noeudsNommes
-            .filter(n => !n.assigned && estPointProcheOuDansPolygone(n.x, n.z, pts, 1.45))
-            .sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
+          .filter(n => !n.assigned && estPointProcheOuDansPolygone(n.x, n.z, pts, 1.45))
+          .sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
 
       poisProches.forEach(n => {
         n.assigned = true;
