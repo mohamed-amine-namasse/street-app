@@ -555,7 +555,50 @@ function rechercherCheminMultiCorrespondances(depart, arrivee, catalogue, penali
   };
 }
 
-function construireResultatItineraire(depart, arrivee, chemin, index = 0) {
+// Extrait et trie dans l'ordre du trajet les arrêts intermédiaires d'une ligne entre deux stations
+function extraireArretsIntermediaires(stationDep, stationArr, ligne, catalogue = []) {
+  if (!stationDep || !stationArr || !ligne || !Array.isArray(catalogue) || catalogue.length === 0) {
+    return [];
+  }
+  const kx = 111320 * Math.cos((stationDep.lat * Math.PI) / 180);
+  const ky = 111132;
+  const vx = (stationArr.lon - stationDep.lon) * kx;
+  const vy = (stationArr.lat - stationDep.lat) * ky;
+  const len2 = vx * vx + vy * vy;
+  if (len2 < 1) return [];
+  const len = Math.sqrt(len2);
+  const seuilPerp = ligne.mode === 'RER / Train' ? 3500 : 1200;
+
+  const normNom = s => String(s || '').trim().toLowerCase();
+  const nomDep = normNom(stationDep.nom);
+  const nomArr = normNom(stationArr.nom);
+  const vus = new Set([nomDep, nomArr]);
+  const candidats = [];
+
+  for (let i = 0; i < catalogue.length; i++) {
+    const st = catalogue[i];
+    const nomCle = normNom(st.nom);
+    if (!nomCle || vus.has(nomCle)) continue;
+    const dessertLigne = (st.lignes || []).some(l => l.mode === ligne.mode && l.code === ligne.code);
+    if (!dessertLigne) continue;
+
+    const px = (st.lon - stationDep.lon) * kx;
+    const py = (st.lat - stationDep.lat) * ky;
+    const t = (px * vx + py * vy) / len2;
+    if (t <= 0.02 || t >= 0.98) continue;
+
+    const dPerp = Math.abs(px * vy - py * vx) / len;
+    if (dPerp > seuilPerp) continue;
+
+    vus.add(nomCle);
+    candidats.push({ id: st.id, nom: st.nom, lat: st.lat, lon: st.lon, t });
+  }
+
+  candidats.sort((a, b) => a.t - b.t);
+  return candidats.map(({ id, nom, lat, lon }) => ({ id, nom, lat, lon }));
+}
+
+function construireResultatItineraire(depart, arrivee, chemin, index = 0, catalogue = []) {
   const features = [];
   const etapes = [];
   const idsStations = new Set([chemin.stDep.id, chemin.stArr.id]);
@@ -637,20 +680,25 @@ function construireResultatItineraire(depart, arrivee, chemin, index = 0) {
       libelle: seg.ligne.libelle,
       couleur: seg.ligne.couleur
     });
-    const nbArrets = Math.max(1, Math.round(seg.dist / 520));
+    const arretsIntermediaires = extraireArretsIntermediaires(seg.de, seg.vers, seg.ligne, catalogue);
+    arretsIntermediaires.forEach(a => idsStations.add(a.id));
+    const nbArrets = arretsIntermediaires.length > 0 ? arretsIntermediaires.length + 1 : Math.max(1, Math.round(seg.dist / 520));
     const distSeg = Math.round(seg.dist * 1.12);
     const dureeSeg = Math.max(120, Math.round(distSeg / vitesseModeTransport(seg.ligne.mode)) + 60);
     distanceTotale += distSeg;
+
+    const coordsLigne = [
+      [seg.de.lon, seg.de.lat],
+      ...arretsIntermediaires.map(a => [a.lon, a.lat]),
+      [seg.vers.lon, seg.vers.lat]
+    ];
 
     features.push({
       type: 'Feature',
       properties: { couleur: seg.ligne.couleur, pointille: false },
       geometry: {
         type: 'LineString',
-        coordinates: [
-          [seg.de.lon, seg.de.lat],
-          [seg.vers.lon, seg.vers.lat]
-        ]
+        coordinates: coordsLigne
       }
     });
     etapes.push({
@@ -658,6 +706,10 @@ function construireResultatItineraire(depart, arrivee, chemin, index = 0) {
       icone: obtenirIconeMode(seg.ligne.mode),
       badgeLigne: seg.ligne.libelle,
       couleurLigne: seg.ligne.couleur,
+      stationDepart: seg.de.nom,
+      stationArrivee: seg.vers.nom,
+      nbArrets,
+      arrets: arretsIntermediaires,
       instruction: `Prendre ${seg.ligne.libelle} de ${seg.de.nom} à ${seg.vers.nom} (${nbArrets} arrêt${nbArrets > 1 ? 's' : ''})`,
       distanceMetres: distSeg,
       dureeSecondes: dureeSeg,
@@ -767,7 +819,7 @@ export function calculerItinerairesTransportCommun({ depart, arrivee, stations =
 
   for (let passe = 0; passe < maxPropositions + 2 && propositions.length < maxPropositions; passe++) {
     const chemin = rechercherCheminMultiCorrespondances(depart, arrivee, catalogue, penalitesLignes);
-    const resultat = construireResultatItineraire(depart, arrivee, chemin, propositions.length);
+    const resultat = construireResultatItineraire(depart, arrivee, chemin, propositions.length, catalogue);
 
     if (dureeReference === null) {
       dureeReference = resultat.dureeSecondes;

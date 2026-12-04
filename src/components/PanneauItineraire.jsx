@@ -39,6 +39,7 @@ export function PanneauItineraire({
   const [calculEnCours, setCalculEnCours] = useState(false);
   const [propositions, setPropositions] = useState([]);
   const [indexSuggestion, setIndexSuggestion] = useState(-1);
+  const [etapesDepliees, setEtapesDepliees] = useState({});
 
   const minuteurDepartRef = useRef(null);
   const minuteurArriveeRef = useRef(null);
@@ -523,33 +524,102 @@ export function PanneauItineraire({
             </span>
           </div>
 
-          <div className="overflow-y-auto max-h-52 pr-1 flex flex-col gap-1 ds-scrollbar">
-            {(itineraireActif.etapes || []).map(etape => (
-              <button
-                key={etape.id}
-                type="button"
-                onClick={() => onCentrerGeo?.(etape.coordonnees)}
-                className="w-full text-left px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 transition flex items-start justify-between gap-2"
-              >
-                <div className="min-w-0 flex items-start gap-2">
-                  <span className="text-sm leading-none pt-0.5 shrink-0">{etape.icone || '•'}</span>
-                  <div className="min-w-0">
-                    {etape.badgeLigne && (
+          <div className="overflow-y-auto max-h-60 pr-1 flex flex-col gap-1.5 ds-scrollbar">
+            {(itineraireActif.etapes || []).map(etape => {
+              const estTransit = Boolean(etape.badgeLigne && etape.stationDepart && etape.stationArrivee);
+              const arrets = Array.isArray(etape.arrets) ? etape.arrets : [];
+              const estDepliee = Boolean(etapesDepliees[etape.id]);
+              const couleurLigne = etape.couleurLigne || '#3b82f6';
+
+              if (!estTransit) {
+                return (
+                  <button
+                    key={etape.id}
+                    type="button"
+                    onClick={() => onCentrerGeo?.(etape.coordonnees)}
+                    className="w-full text-left px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 transition flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0 flex items-start gap-2">
+                      <span className="text-sm leading-none pt-0.5 shrink-0">{etape.icone || '•'}</span>
+                      <span className="text-[11px] text-zinc-100 leading-snug">{etape.instruction}</span>
+                    </div>
+                    <span className="text-[10px] text-zinc-400 font-mono-tech shrink-0 pt-0.5">
+                      {etape.dureeSecondes > 0 ? formaterDuree(etape.dureeSecondes) : formaterDistance(etape.distanceMetres)}
+                    </span>
+                  </button>
+                );
+              }
+
+              return (
+                <div key={etape.id} className="rounded-lg bg-white/5 px-2.5 py-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                      <span className="text-sm leading-none shrink-0">{etape.icone || '🚇'}</span>
                       <span
-                        style={{ backgroundColor: etape.couleurLigne || '#3b82f6' }}
-                        className={`${obtenirClassePastilleLigne(etape.icone === '🚇' ? 'Métro' : 'RER / Train', true)} mr-1.5 mb-0.5 shadow`}
+                        style={{ backgroundColor: couleurLigne }}
+                        className={`${obtenirClassePastilleLigne(etape.icone === '🚇' ? 'Métro' : 'RER / Train', true)} shadow`}
                       >
                         {etape.badgeLigne}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => onCentrerGeo?.(etape.coordonnees)}
+                        className="text-left text-[11px] font-semibold text-white hover:text-sky-300 transition truncate"
+                      >
+                        {etape.stationDepart}
+                      </button>
+                    </div>
+                    <span className="text-[10px] text-zinc-400 font-mono-tech shrink-0 pt-0.5">
+                      {etape.dureeSecondes > 0 ? formaterDuree(etape.dureeSecondes) : formaterDistance(etape.distanceMetres)}
+                    </span>
+                  </div>
+
+                  {/* Ligne verticale style Google Maps + liste dépliable des arrêts */}
+                  <div className="mt-1.5 ml-2 pl-3 border-l-2" style={{ borderColor: couleurLigne }}>
+                    <button
+                      type="button"
+                      onClick={() => setEtapesDepliees(prev => ({ ...prev, [etape.id]: !prev[etape.id] }))}
+                      disabled={arrets.length === 0}
+                      className="flex items-center gap-1 text-[10px] font-mono-tech text-zinc-300 hover:text-white disabled:opacity-70 py-0.5"
+                    >
+                      {arrets.length > 0 && <span>{estDepliee ? '▾' : '▸'}</span>}
+                      <span>
+                        {etape.nbArrets || 1} arrêt{(etape.nbArrets || 1) > 1 ? 's' : ''}
+                        {arrets.length > 0 ? ` (${formaterDuree(etape.dureeSecondes)})` : ''}
+                      </span>
+                    </button>
+
+                    {estDepliee && arrets.length > 0 && (
+                      <ul className="my-1 space-y-1">
+                        {arrets.map(arret => (
+                          <li key={arret.id || arret.nom}>
+                            <button
+                              type="button"
+                              onClick={() => onCentrerGeo?.({ lat: arret.lat, lon: arret.lon })}
+                              className="relative w-full text-left text-[10px] text-zinc-300 hover:text-white flex items-center gap-1.5 py-0.5"
+                            >
+                              <span
+                                className="w-1.5 h-1.5 rounded-full bg-white border shrink-0 -ml-[16px]"
+                                style={{ borderColor: couleurLigne }}
+                              />
+                              <span className="truncate">{arret.nom}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
                     )}
-                    <span className="text-[11px] text-zinc-100 leading-snug">{etape.instruction}</span>
+
+                    <button
+                      type="button"
+                      onClick={() => onCentrerGeo?.(etape.coordonnees)}
+                      className="mt-0.5 text-left text-[11px] font-medium text-sky-200 hover:text-white transition truncate block w-full"
+                    >
+                      ↳ Descendre à {etape.stationArrivee}
+                    </button>
                   </div>
                 </div>
-                <span className="text-[10px] text-zinc-400 font-mono-tech shrink-0 pt-0.5">
-                  {etape.dureeSecondes > 0 ? formaterDuree(etape.dureeSecondes) : formaterDistance(etape.distanceMetres)}
-                </span>
-              </button>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

@@ -164,6 +164,8 @@ a:focus-visible {
   .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib-button {
     width: 20px;
     height: 20px;
+    background-position: center !important;
+    background-size: 16px 16px !important;
   }
 
   .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show {
