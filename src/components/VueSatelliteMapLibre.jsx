@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -38,6 +38,8 @@ export function VueSatelliteMapLibre({
 }) {
   const conteneurRef = useRef(null);
   const carteRef = useRef(null);
+  const [modeRotation, setModeRotation] = useState(false);
+  const modeRotationRef = useRef(false);
   const marqueurGpsRef = useRef(null);
   const marqueursStationsRef = useRef([]);
   const boutonsStationsRef = useRef(new Map());
@@ -561,9 +563,104 @@ export function VueSatelliteMapLibre({
     getVectorDrape(carte)?.refresh();
   }, [itineraireActif]);
 
+  // Active ou désactive le mode "Pivoter / Incliner au clic gauche"
+  useEffect(() => {
+    modeRotationRef.current = modeRotation;
+    const carte = carteRef.current;
+    if (!carte) return;
+
+    const toile = carte.getCanvas();
+    if (modeRotation) {
+      carte.dragPan.disable();
+      toile.style.cursor = 'grab';
+    } else {
+      carte.dragPan.enable();
+      toile.style.cursor = '';
+      return undefined;
+    }
+
+    let glissementActif = false;
+    let aPivote = false;
+    let dernierX = 0;
+    let dernierY = 0;
+    let idPointeur = null;
+
+    const surAppui = e => {
+      if (!modeRotationRef.current) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      glissementActif = true;
+      aPivote = false;
+      dernierX = e.clientX;
+      dernierY = e.clientY;
+      idPointeur = e.pointerId;
+      toile.setPointerCapture?.(e.pointerId);
+      toile.style.cursor = 'grabbing';
+    };
+
+    const surDeplacement = e => {
+      if (!glissementActif || e.pointerId !== idPointeur) return;
+      const dx = e.clientX - dernierX;
+      const dy = e.clientY - dernierY;
+      dernierX = e.clientX;
+      dernierY = e.clientY;
+      if (dx === 0 && dy === 0) return;
+      aPivote = true;
+      carte.setBearing(carte.getBearing() + dx * 0.45);
+      const nouveauPitch = Math.max(0, Math.min(85, carte.getPitch() - dy * 0.35));
+      carte.setPitch(nouveauPitch);
+    };
+
+    const surRelachement = e => {
+      if (!glissementActif || e.pointerId !== idPointeur) return;
+      glissementActif = false;
+      idPointeur = null;
+      toile.style.cursor = modeRotationRef.current ? 'grab' : '';
+      if (aPivote && onDeplacerCarteRef.current) {
+        const c = carte.getCenter();
+        onDeplacerCarteRef.current(c.lat, c.lng, carte.getBearing());
+      }
+    };
+
+    toile.addEventListener('pointerdown', surAppui);
+    toile.addEventListener('pointermove', surDeplacement);
+    toile.addEventListener('pointerup', surRelachement);
+    toile.addEventListener('pointercancel', surRelachement);
+
+    return () => {
+      toile.removeEventListener('pointerdown', surAppui);
+      toile.removeEventListener('pointermove', surDeplacement);
+      toile.removeEventListener('pointerup', surRelachement);
+      toile.removeEventListener('pointercancel', surRelachement);
+      toile.style.cursor = '';
+      if (carte.dragPan && !carte.dragPan.isEnabled()) {
+        carte.dragPan.enable();
+      }
+    };
+  }, [modeRotation]);
+
   return (
     <div className="fixed inset-0 z-0 bg-slate-900">
       <div ref={conteneurRef} className="w-full h-full" />
+      <button
+        type="button"
+        onClick={() => setModeRotation(v => !v)}
+        aria-pressed={modeRotation}
+        title={
+          modeRotation
+            ? 'Mode rotation actif : glisser au clic gauche pour pivoter/incliner (cliquer pour revenir au déplacement)'
+            : 'Passer le clic gauche en mode rotation / inclinaison 3D'
+        }
+        className={`absolute right-2.5 bottom-[118px] z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold tracking-wide shadow-lg border transition-all cursor-pointer select-none ${
+          modeRotation
+            ? 'bg-sky-500 text-white border-sky-300 shadow-sky-500/30'
+            : 'glass-panel text-slate-100 border-white/15 hover:bg-slate-800/90'
+        }`}
+      >
+        <span className="text-sm leading-none" aria-hidden="true">
+          {modeRotation ? '⟳' : '✥'}
+        </span>
+        <span>{modeRotation ? 'Pivoter' : 'Déplacer'}</span>
+      </button>
     </div>
   );
 }
