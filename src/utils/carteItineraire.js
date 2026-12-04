@@ -2,12 +2,40 @@ import * as maplibregl from 'maplibre-gl';
 
 const COLLECTION_VIDE = { type: 'FeatureCollection', features: [] };
 
-// Retire les couches shield OpenFreeMap (non pertinentes en Île-de-France et sources de warnings worker)
+// Force les étiquettes OpenFreeMap en français (name:fr puis name local OSM) au lieu de l'anglais (name:en)
+function traduireTextFieldEnFrancais(expr) {
+  if (typeof expr === 'string') {
+    return expr.replace(/\{name[_:]en\}/g, '{name:fr}');
+  }
+  if (!Array.isArray(expr)) return expr;
+  if (expr[0] === 'get' && (expr[1] === 'name:en' || expr[1] === 'name_en')) {
+    return ['coalesce', ['get', 'name:fr'], ['get', 'name']];
+  }
+  if (expr[0] === 'get' && expr[1] === 'name:latin') {
+    return ['coalesce', ['get', 'name:fr'], ['get', 'name'], ['get', 'name:latin']];
+  }
+  return expr.map(traduireTextFieldEnFrancais);
+}
+
+// Retire les couches shield OpenFreeMap et passe les étiquettes de la carte en français
 export function nettoyerStyleOpenFreeMap(_prev, next) {
   if (!next || !Array.isArray(next.layers)) return next;
   return {
     ...next,
-    layers: next.layers.filter(l => !/shield/i.test(l.id || ''))
+    layers: next.layers
+      .filter(l => !/shield/i.test(l.id || ''))
+      .map(l => {
+        if (l.type !== 'symbol' || !l.layout || l.layout['text-field'] === undefined) {
+          return l;
+        }
+        return {
+          ...l,
+          layout: {
+            ...l.layout,
+            'text-field': traduireTextFieldEnFrancais(l.layout['text-field'])
+          }
+        };
+      })
   };
 }
 
