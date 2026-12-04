@@ -9,10 +9,12 @@ Permettre aux usagers des transports en commun, piétons et cyclistes d'Île-de-
 3. Carte 3D / Plan 2D interactif et panneau d'itinéraire multimodal (Transports, Marche en pointillés, Vélo, Voiture) avec masquage des gares non liées au trajet.
 
 ## 3. APIs choisies
-- `data.iledefrance-mobilites.fr` (`emplacement-des-gares-idf`, `traces-du-reseau-ferre-idf` : stations, lignes et tracés ferrés d'Île-de-France)
-- `router.project-osrm.org/route/v1` (itinéraires réels Marche, Vélo et Voiture)
-- `nominatim.openstreetmap.org`, `photon.komoot.io` et `api-adresse.data.gouv.fr` (géocodage et autocomplétion GPS)
-- `overpass-api.de` (données urbaines OpenStreetMap mises en cache dans IndexedDB)
+- **Open Data Île-de-France Mobilités (`data.iledefrance-mobilites.fr`)** : `emplacement-des-gares-idf` et `traces-du-reseau-ferre-idf` (stations, lignes et tracés ferrés d'Île-de-France)
+- **OSRM (`router.project-osrm.org/route/v1`)** : itinéraires réels Marche, Vélo et Voiture
+- **Photon (`photon.komoot.io`)**, **Nominatim (`nominatim.openstreetmap.org`)** et **API Adresse (`api-adresse.data.gouv.fr`)** : géocodage et autocomplétion GPS en Île-de-France
+- **API Géo (`geo.api.gouv.fr/communes`)** : contour officiel de la commune active pour filtrer les gares disponibles
+- **Overpass API (`overpass.kumi.systems` / `overpass-api.de`)** : noms des rues et boulevards OpenStreetMap mis en cache dans IndexedDB
+- **OpenFreeMap (`tiles.openfreemap.org`)** : fonds cartographiques vectoriels 3D (`liberty`) et 2D (`positron`)
 
 ## 4. Ce que je ne fais pas (périmètre 5 jours)
 Pas de serveur backend Node.js, pas de création de compte utilisateur, pas de paiement ni d'horaires temps réel de prochains passages : les secteurs OpenStreetMap restent en cache local dans le navigateur (IndexedDB).
