@@ -203,14 +203,14 @@ export async function requeteOverpassRapide(requete) {
       clearTimeout(minuteur);
       if (!res.ok) {
         if (res.status === 429 || res.status === 502 || res.status === 504) {
-          miroirsOverpassEnPause.set(url, Date.now() + 60000);
+          miroirsOverpassEnPause.set(url, Date.now() + 300000);
         }
         continue;
       }
       return await res.json();
     } catch {
       clearTimeout(minuteur);
-      miroirsOverpassEnPause.set(url, Date.now() + 60000);
+      miroirsOverpassEnPause.set(url, Date.now() + 300000);
     }
   }
   return null;

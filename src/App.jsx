@@ -87,6 +87,10 @@ export default function App() {
   const [origineGeo, setOrigineGeo] = useState(CENTRE_PARIS);
   const [positionUtilisateurGeo, setPositionUtilisateurGeo] = useState(null);
   const [planVisible, setPlanVisible] = useState(false);
+  const planVisibleRef = useRef(planVisible);
+  useEffect(() => {
+    planVisibleRef.current = planVisible;
+  }, [planVisible]);
   const [ficheVisible, setFicheVisible] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
   const [itineraireVisible, setItineraireVisible] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
   const [itineraireActif, setItineraireActif] = useState(null);
@@ -308,7 +312,7 @@ export default function App() {
       sph.phi = Math.max(0.22, Math.min(1.42, sph.phi));
       sph.radius = Math.max(14, Math.min(240, sph.radius));
       synchroniserVue2D();
-      if (!ignorerStream && !etatUrbainRef.current.isPanning2D) {
+      if (!ignorerStream && !etatUrbainRef.current.isPanning2D && planVisibleRef.current) {
         streamerBlocAdjacent();
       }
     },
@@ -578,11 +582,12 @@ export default function App() {
     const listeBase = contourCommuneActif?.geometry
       ? stationsFiltrees.filter(st => estPointDansContourGeo(st.lat, st.lon, contourCommuneActif.geometry))
       : stationsFiltrees.filter(st => distanceGeoMetres(centreActuel, { lat: st.lat, lon: st.lon }) <= 2500);
-    return [...listeBase].sort(
-      (a, b) =>
-        distanceGeoMetres(centreActuel, { lat: a.lat, lon: a.lon }) -
-        distanceGeoMetres(centreActuel, { lat: b.lat, lon: b.lon })
-    );
+    return listeBase
+      .map(st => ({
+        ...st,
+        distanceMetres: Math.round(distanceGeoMetres(centreActuel, { lat: st.lat, lon: st.lon }))
+      }))
+      .sort((a, b) => a.distanceMetres - b.distanceMetres);
   }, [itineraireActif, stationsAffichees, stationsFiltrees, contourCommuneActif, vue2D.x, vue2D.z, origineGeo]);
   const tracesFiltrees = filtrerTracesReseauParMode(tracesReseau, filtreModeTransport);
   const stationDetail =

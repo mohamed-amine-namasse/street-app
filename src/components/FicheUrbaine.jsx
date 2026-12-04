@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { normaliserTexteRecherche } from '../constants/typologies.js';
+import { formaterDistance } from '../services/itineraireApi.js';
 import { obtenirClassePastilleLigne } from '../services/transportsParis.js';
 
 const FILTRES_RESEAU = ['Tous', 'Métro', 'RER / Train', 'Tram'];
@@ -163,9 +164,16 @@ export function FicheUrbaine({
                   ))}
                 </div>
               </div>
-              <span className="shrink-0 text-[9px] font-mono-tech text-zinc-400 group-hover:text-sky-300 pt-0.5">
-                Voir ↗
-              </span>
+              <div className="shrink-0 text-right font-mono-tech pt-0.5">
+                {Number.isFinite(st.distanceMetres) && (
+                  <span className="block text-[10px] font-semibold text-sky-300">
+                    {formaterDistance(st.distanceMetres)}
+                  </span>
+                )}
+                <span className="text-[9px] text-zinc-400 group-hover:text-sky-300">
+                  Voir ↗
+                </span>
+              </div>
             </button>
           </li>
         );
