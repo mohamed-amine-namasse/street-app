@@ -467,9 +467,9 @@ export default function App() {
         const geo = deprojeterLocalVersGeo(x, z, orig);
         const footprintGeo = Array.isArray(details?.footprint)
           ? details.footprint.map(([px, pz]) => {
-              const pt = deprojeterLocalVersGeo(px, pz, orig);
-              return [pt.lon, pt.lat];
-            })
+            const pt = deprojeterLocalVersGeo(px, pz, orig);
+            return [pt.lon, pt.lat];
+          })
           : null;
         setLieuSelectionne({
           lat: geo.lat,
@@ -726,7 +726,7 @@ export default function App() {
         thetaCamera={vue2D.theta}
         zoomPlan2D={vue2D.zoom}
         onAjusterZoom2D={facteur => {
-          etatUrbainRef.current.plan2dZoom = Math.max(0.02, Math.min(4.0, (etatUrbainRef.current.plan2dZoom || 1.0) * facteur));
+          etatUrbainRef.current.plan2dZoom = Math.max(0.0001, Math.min(8.0, (etatUrbainRef.current.plan2dZoom || 1.0) * facteur));
           synchroniserVue2D();
         }}
         onReinitialiserZoom2D={() => {

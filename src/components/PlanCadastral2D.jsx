@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import { normaliserTexteRecherche } from '../constants/typologies.js';
-import { BORNES_PARIS } from '../services/transportsParis.js';
 import {
   assurerCouchesItineraire,
   assurerCouchesReseauFerre,
@@ -137,9 +136,8 @@ export function PlanCadastral2D({
       transformStyle: nettoyerStyleOpenFreeMap,
       center: [geoCible.lon, geoCible.lat],
       zoom: 13.8,
-      minZoom: 11.2,
+      minZoom: 0,
       maxZoom: 19,
-      maxBounds: BORNES_PARIS,
       pitch: 0,
       maxPitch: 0,
       bearing: 0,
@@ -297,7 +295,7 @@ export function PlanCadastral2D({
   useEffect(() => {
     const carte = carteRef.current;
     if (!carte) return;
-    const zoomCible = Math.max(10, Math.min(18.5, 15.2 + Math.log2(Math.max(0.05, zoomPlan2D || 1))));
+    const zoomCible = Math.max(0, Math.min(19, 15.2 + Math.log2(Math.max(0.0001, zoomPlan2D || 1))));
     carte.easeTo({ zoom: zoomCible, duration: 250 });
   }, [zoomPlan2D]);
 
