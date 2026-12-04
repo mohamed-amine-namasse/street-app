@@ -12,8 +12,7 @@ import {
 } from '../utils/geometrieGeo.js';
 
 const SERVEURS_OVERPASS = [
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass-api.de/api/interpreter'
+  'https://overpass.kumi.systems/api/interpreter'
 ];
 const miroirsOverpassEnPause = new Map();
 

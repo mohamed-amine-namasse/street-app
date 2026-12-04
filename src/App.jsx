@@ -373,9 +373,7 @@ export default function App() {
       setSousTitreFiche(etat.activeCommuneName);
       setRueActive(etat.activeStreetName);
 
-      const quartier =
-        (await recupererQuartierOSM(refGeo.lat, refGeo.lon, etat.activeStreetName, etat.originGeo, 185, null, etat)) ||
-        creerQuartierVideNeutre(etat.activeStreetName);
+      const quartier = creerQuartierVideNeutre(etat.activeStreetName);
       etiqueterElementsParCommune(quartier, etat.activeCommuneName, quartier.communePolygons);
       synchroniserStatsTypologieQuartier(quartier);
       etat.lastDistrict = quartier;

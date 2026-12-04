@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { getVectorDrape, prepareMapLibre, resolveSource, Tiles3DMeshLayer } from '@bitruvius/sdk-maplibre';
 import { BORNES_PARIS } from '../services/transportsParis.js';
 import { recupererLieuxGooglePlaces } from '../services/apiUrbaine.js';
@@ -108,7 +109,7 @@ export function VueSatelliteMapLibre({
     let annule = false;
 
     const demarrerCarte = async () => {
-      await prepareMapLibre(maplibregl);
+      await prepareMapLibre(maplibregl, { workerUrl: maplibreWorkerUrl });
       if (annule || !conteneurRef.current) return;
 
       const carte = new maplibregl.Map({
