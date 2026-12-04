@@ -104,6 +104,7 @@ export default function App() {
   const [chargementRecherche, setChargementRecherche] = useState(false);
   const [vue2D, setVue2D] = useState({ x: 0, z: 0, rayon: 46, theta: 0.45, zoom: 1.0 });
   const [contourCommuneActif, setContourCommuneActif] = useState(null);
+  const [modeRotation, setModeRotation] = useState(false);
   const [toast, setToast] = useState({ message: 'Prêt', visible: false });
 
   // Affiche une notification temporaire
@@ -662,6 +663,7 @@ export default function App() {
           stationsTransport={stationsAffichees}
           stationSelectionneeId={stationSelectionneeId}
           onSelectionnerStation={ouvrirStation}
+          modeRotation={modeRotation}
         />
       </main>
 
@@ -670,6 +672,8 @@ export default function App() {
         planVisible={planVisible}
         ficheVisible={ficheVisible}
         itineraireVisible={itineraireVisible}
+        modeRotation={modeRotation}
+        onBasculerRotation={() => setModeRotation(v => !v)}
         onLocaliser={localiserUtilisateur}
         onRecentrer={() => {
           cibleRef.current.set(0, 1.5, 0);

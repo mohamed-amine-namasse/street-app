@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -34,12 +34,12 @@ export function VueSatelliteMapLibre({
   tracesReseau = null,
   stationsTransport = [],
   stationSelectionneeId = null,
-  onSelectionnerStation
+  onSelectionnerStation,
+  modeRotation = false
 }) {
   const conteneurRef = useRef(null);
   const carteRef = useRef(null);
-  const [modeRotation, setModeRotation] = useState(false);
-  const modeRotationRef = useRef(false);
+  const modeRotationRef = useRef(modeRotation);
   const marqueurGpsRef = useRef(null);
   const marqueursStationsRef = useRef([]);
   const boutonsStationsRef = useRef(new Map());
@@ -641,26 +641,6 @@ export function VueSatelliteMapLibre({
   return (
     <div className="fixed inset-0 z-0 bg-slate-900">
       <div ref={conteneurRef} className="w-full h-full" />
-      <button
-        type="button"
-        onClick={() => setModeRotation(v => !v)}
-        aria-pressed={modeRotation}
-        title={
-          modeRotation
-            ? 'Mode rotation actif : glisser au clic gauche pour pivoter/incliner (cliquer pour revenir au déplacement)'
-            : 'Passer le clic gauche en mode rotation / inclinaison 3D'
-        }
-        className={`absolute right-2.5 bottom-[118px] z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold tracking-wide shadow-lg border transition-all cursor-pointer select-none ${
-          modeRotation
-            ? 'bg-sky-500 text-white border-sky-300 shadow-sky-500/30'
-            : 'glass-panel text-slate-100 border-white/15 hover:bg-slate-800/90'
-        }`}
-      >
-        <span className="text-sm leading-none" aria-hidden="true">
-          {modeRotation ? '⟳' : '✥'}
-        </span>
-        <span>{modeRotation ? 'Pivoter' : 'Déplacer'}</span>
-      </button>
     </div>
   );
 }

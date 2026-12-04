@@ -4,6 +4,8 @@ export function BarreSuperieure({
   planVisible,
   ficheVisible,
   itineraireVisible,
+  modeRotation = false,
+  onBasculerRotation,
   onLocaliser,
   onBasculerPlan,
   onBasculerFiche,
@@ -41,6 +43,27 @@ export function BarreSuperieure({
             />
           </svg>
           <span>Ma position</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onBasculerRotation}
+          aria-pressed={modeRotation}
+          className={`shrink-0 glass-panel active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium border flex items-center gap-1.5 ${
+            modeRotation
+              ? 'bg-sky-500/35 hover:bg-sky-500/45 text-white border-sky-400/70 ring-1 ring-sky-400/70'
+              : 'bg-white/5 hover:bg-white/10 text-zinc-200 border-white/15'
+          }`}
+          title={
+            modeRotation
+              ? 'Mode rotation actif : glisser au clic gauche pour pivoter/incliner'
+              : 'Passer le clic gauche en mode rotation / inclinaison 3D'
+          }
+        >
+          <span className="text-sm leading-none" aria-hidden="true">
+            {modeRotation ? '⟳' : '✥'}
+          </span>
+          <span>{modeRotation ? 'Pivoter' : 'Déplacer'}</span>
         </button>
 
         <button
