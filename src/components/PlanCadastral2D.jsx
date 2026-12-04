@@ -8,7 +8,8 @@ import {
   assurerCouchesStations2D,
   mettreAJourItineraireSurCarte,
   mettreAJourReseauFerreSurCarte,
-  mettreAJourStationsSurCarte2D
+  mettreAJourStationsSurCarte2D,
+  nettoyerStyleOpenFreeMap
 } from '../utils/carteItineraire.js';
 import { deprojeterLocalVersGeo, projeterGeoVersLocal } from '../utils/geometrieGeo.js';
 
@@ -133,6 +134,7 @@ export function PlanCadastral2D({
     const carte = new maplibregl.Map({
       container: conteneurCarteRef.current,
       style: obtenirStyle2D(fondCarte),
+      transformStyle: nettoyerStyleOpenFreeMap,
       center: [geoCible.lon, geoCible.lat],
       zoom: 13.8,
       minZoom: 11.2,

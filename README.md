@@ -20,13 +20,18 @@ npm run dev
 ```
 
 ## API externe utilisée et fonctionnement
-- Endpoints interrogés :
-  - `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/emplacement-des-gares-idf/exports/geojson` et `traces-du-reseau-ferre-idf/exports/geojson`
-  - `https://router.project-osrm.org/route/v1/{profil}/{lon1},{lat1};{lon2},{lat2}`
-  - `https://photon.komoot.io/api/`, `https://nominatim.openstreetmap.org/search` et `https://api-adresse.data.gouv.fr/search/`
-- Méthode et paramètres : requêtes `GET` avec emprise Île-de-France (`where=in_bbox(geo_point_2d,48.12,1.44,49.25,3.56)`), profils OSRM (`foot`, `bike`, `driving`, `overview=full&geometries=geojson&steps=true`) et paramètres de recherche (`q`, `limit`, `lang=fr`)
-- Données exploitées : `nom_zdc`, `nom_gares`, `mode`, `indice_lig`, `colourweb_hexa`, `geo_point_2d`, géométries GeoJSON, distances, durées et manœuvres d'itinéraire
-- Gestion des erreurs : blocs `try / catch / finally` avec repli sur le socle local de stations (`STATIONS_SOCLE_PARIS`), chaîne de secours géocodage (`Nominatim → Photon → API Adresse`) et notifications toast dans [`src/services/transportsParis.js`](src/services/transportsParis.js), [`src/services/itineraireApi.js`](src/services/itineraireApi.js), [`src/services/apiUrbaine.js`](src/services/apiUrbaine.js) et [`src/App.jsx`](src/App.jsx)
+- APIs et endpoints interrogés :
+  - **Open Data Île-de-France Mobilités (IDFM)** : `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/emplacement-des-gares-idf/exports/geojson` et `traces-du-reseau-ferre-idf/exports/geojson` (stations, lignes et tracés ferrés)
+  - **OSRM (Open Source Routing Machine)** : `https://router.project-osrm.org/route/v1/{profil}/{lon1},{lat1};{lon2},{lat2}` (itinéraires réels Marche, Vélo, Voiture avec alternatives)
+  - **Photon (Komoot)** : `https://photon.komoot.io/api/` (autocomplétion d'adresses et géocodage en Île-de-France)
+  - **Nominatim (OpenStreetMap)** : `https://nominatim.openstreetmap.org/search` et `/reverse` (géocodage, géocodage inverse et repli autocomplétion)
+  - **API Adresse (data.gouv.fr)** : `https://api-adresse.data.gouv.fr/search/` (repli géocodage France)
+  - **API Géo / Découpage administratif (`geo.api.gouv.fr`)** : `https://geo.api.gouv.fr/communes` (contour GeoJSON officiel de la commune active)
+  - **Overpass API (OpenStreetMap)** : `https://overpass.kumi.systems/api/interpreter` et `https://overpass-api.de/api/interpreter` (noms des rues et boulevards OSM)
+  - **OpenFreeMap** : `https://tiles.openfreemap.org/styles/liberty` et `https://tiles.openfreemap.org/styles/positron` (fonds cartographiques vectoriels 3D et 2D)
+- Méthode et paramètres : requêtes `GET` (et `POST` pour Overpass) bornées à l'Île-de-France (`where=in_bbox(geo_point_2d,48.12,1.44,49.25,3.56)`, `bbox=1.44,48.12,3.56,49.25`, `viewbox=...&bounded=1`), profils OSRM (`foot`, `bike`, `driving`, `overview=full&geometries=geojson&steps=true&alternatives=true`), `fields=nom,contour&format=geojson&geometry=contour`
+- Données exploitées : `nom_zdc`, `nom_gares`, `mode`, `indice_lig`, `colourweb_hexa`, `geo_point_2d`, contours de communes, géométries GeoJSON, distances, durées et manœuvres d'itinéraire
+- Gestion des erreurs : blocs `try / catch / finally`, timeout et mise en pause des miroirs Overpass (`502`/`504`/`429`), repli sur le socle local de stations (`STATIONS_SOCLE_PARIS`), chaîne de secours géocodage (`Nominatim → Photon → API Adresse`) et notifications toast dans [`src/services/transportsParis.js`](src/services/transportsParis.js), [`src/services/itineraireApi.js`](src/services/itineraireApi.js), [`src/services/apiUrbaine.js`](src/services/apiUrbaine.js) et [`src/App.jsx`](src/App.jsx)
 
 
 ## Lien vers le kanban: 

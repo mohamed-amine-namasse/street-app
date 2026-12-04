@@ -2,6 +2,15 @@ import * as maplibregl from 'maplibre-gl';
 
 const COLLECTION_VIDE = { type: 'FeatureCollection', features: [] };
 
+// Retire les couches shield OpenFreeMap (non pertinentes en Île-de-France et sources de warnings worker)
+export function nettoyerStyleOpenFreeMap(_prev, next) {
+  if (!next || !Array.isArray(next.layers)) return next;
+  return {
+    ...next,
+    layers: next.layers.filter(l => !/shield/i.test(l.id || ''))
+  };
+}
+
 function creerPastilleMarqueur(texte, couleurFond) {
   const el = document.createElement('div');
   el.style.cssText = [

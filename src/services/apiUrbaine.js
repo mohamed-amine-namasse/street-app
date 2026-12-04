@@ -12,10 +12,10 @@ import {
 } from '../utils/geometrieGeo.js';
 
 const SERVEURS_OVERPASS = [
-  'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+  'https://overpass-api.de/api/interpreter'
 ];
+const miroirsOverpassEnPause = new Map();
 
 export const cacheBlocsOsm = new Map();
 
@@ -180,40 +180,40 @@ export async function recupererContourCommune(lat, lon) {
   }
 }
 
-// Interroge plusieurs miroirs Overpass en parallèle et garde la première réponse
+// Interroge les miroirs Overpass séquentiellement (avec mise en pause de 60 s si 502/504/429)
 export async function requeteOverpassRapide(requete) {
   const body = 'data=' + encodeURIComponent(requete);
-  const controleurs = SERVEURS_OVERPASS.map(() => new AbortController());
+  const maintenant = Date.now();
+  const candidats = SERVEURS_OVERPASS.filter(
+    url => (miroirsOverpassEnPause.get(url) || 0) <= maintenant
+  );
+  const liste = candidats.length > 0 ? candidats : SERVEURS_OVERPASS;
 
-  const appels = SERVEURS_OVERPASS.map((url, idx) => {
-    const ctrl = controleurs[idx];
-    const minuteur = setTimeout(() => ctrl.abort(), 20000);
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-      body,
-      signal: ctrl.signal
-    })
-      .then(async res => {
-        clearTimeout(minuteur);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const json = await res.json();
-        controleurs.forEach((c, i) => {
-          if (i !== idx) c.abort();
-        });
-        return json;
-      })
-      .catch(err => {
-        clearTimeout(minuteur);
-        throw err;
+  for (let i = 0; i < liste.length; i++) {
+    const url = liste[i];
+    const ctrl = new AbortController();
+    const minuteur = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body,
+        signal: ctrl.signal
       });
-  });
-
-  try {
-    return await Promise.any(appels);
-  } catch {
-    return null;
+      clearTimeout(minuteur);
+      if (!res.ok) {
+        if (res.status === 429 || res.status === 502 || res.status === 504) {
+          miroirsOverpassEnPause.set(url, Date.now() + 60000);
+        }
+        continue;
+      }
+      return await res.json();
+    } catch {
+      clearTimeout(minuteur);
+      miroirsOverpassEnPause.set(url, Date.now() + 60000);
+    }
   }
+  return null;
 }
 
 // Récupère les données OSM d'un secteur autour de (lat, lon) ou dans une bbox
@@ -238,37 +238,14 @@ export async function recupererQuartierOSM(
     filtreZone = `(${s.toFixed(6)},${w.toFixed(6)},${n.toFixed(6)},${e.toFixed(6)})`;
   }
 
-  const requete = `[out:json][timeout:22];(
-    way["building"]${filtreZone};
-    way["leisure"="stadium"]${filtreZone};
-    way["highway"~"^(trunk|primary|secondary|tertiary|residential|unclassified|pedestrian)$"]${filtreZone};
-    way["tunnel"]["tunnel"!="no"]${filtreZone};
-    way["railway"="tram"]${filtreZone};
-    way["railway"~"^(station|halt)$"]${filtreZone};
-    way["aeroway"~"^(runway|aerodrome|terminal)$"]${filtreZone};
-    way["natural"="coastline"]${filtreZone};
-    way["natural"~"^(ridge|cliff)$"]${filtreZone};
-    way["natural"="water"]["water"~"^(sea|ocean)$"]${filtreZone};
-    relation["natural"="water"]["water"~"^(sea|ocean)$"]${filtreZone};
-    relation["boundary"="administrative"]["admin_level"="8"]${filtreZone};
-    node["railway"~"^(tram_stop|station|halt)$"]${filtreZone};
-    node["public_transport"="station"]${filtreZone};
-    node["aeroway"~"^(aerodrome|terminal|helipad)$"]${filtreZone};
-    node["highway"="bus_stop"]${filtreZone};
-    node["natural"="tree"]${filtreZone};
-    node["natural"~"^(peak|volcano|saddle)$"]${filtreZone};
-    node["amenity"]${filtreZone};
-    node["shop"]${filtreZone};
-    node["tourism"]${filtreZone};
-    node["office"]${filtreZone};
-    node["leisure"="stadium"]${filtreZone};
-    way["amenity"]["name"]${filtreZone};
-    way["shop"]["name"]${filtreZone};
-    way["tourism"]["name"]${filtreZone};
-  );out geom;`;
+  const requete = `[out:json][timeout:8];way["highway"~"^(trunk|primary|secondary|tertiary|residential|unclassified|pedestrian)$"]["name"]${filtreZone};out geom;`;
 
-  const data = await requeteOverpassRapide(requete);
-  //console.log('[Overpass]', data);
+  let data = null;
+  try {
+    data = await requeteOverpassRapide(requete);
+  } catch {
+    return null;
+  }
   if (!data) return null;
 
   const idsOsm = etatUrbain?.loadedOsmIds || new Set();

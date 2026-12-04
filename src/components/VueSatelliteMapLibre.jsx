@@ -8,7 +8,8 @@ import {
   assurerCouchesItineraire,
   assurerCouchesReseauFerre,
   mettreAJourItineraireSurCarte,
-  mettreAJourReseauFerreSurCarte
+  mettreAJourReseauFerreSurCarte,
+  nettoyerStyleOpenFreeMap
 } from '../utils/carteItineraire.js';
 import { deprojeterLocalVersGeo } from '../utils/geometrieGeo.js';
 
@@ -113,6 +114,7 @@ export function VueSatelliteMapLibre({
       const carte = new maplibregl.Map({
         container: conteneurRef.current,
         style: STYLE_CARTE_OPENFREEMAP,
+        transformStyle: nettoyerStyleOpenFreeMap,
         center: [geoCentre.lon, geoCentre.lat],
         zoom: 16.2,
         minZoom: 11.5,

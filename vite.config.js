@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   optimizeDeps: {
     exclude: [
+      'maplibre-gl',
       '@bitruvius/sdk-maplibre',
       '@bitruvius/tiles3d',
       '@bitruvius/tiles3d-mesh',
