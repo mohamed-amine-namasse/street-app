@@ -50,14 +50,44 @@ export async function suggererAdresses(requete, biaisGeo = null, stationsConnues
     }));
 
   const texte = texteBrut;
+  const latBiais = typeof biaisGeo?.lat === 'number' ? biaisGeo.lat : 48.8584;
+  const lonBiais = typeof biaisGeo?.lon === 'number' ? biaisGeo.lon : 2.347;
+
+  // 1. API Adresse officielle (data.gouv.fr) — rapide, CORS ouvert et fiable en production
+  try {
+    const res = await fetch(
+      `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(texte)}&limit=6&lat=${latBiais}&lon=${lonBiais}`,
+      { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const features = data?.features || [];
+      const adressesBan = features
+        .map((f, idx) => {
+          const p = f.properties || {};
+          const [lon, lat] = f.geometry?.coordinates || [0, 0];
+          const sousTitre = [p.postcode, p.city || p.municipality].filter(Boolean).join(' ') || p.context || '';
+          return {
+            id: `ban-${p.id || idx}`,
+            libelle: p.name || p.label || texte,
+            sousTitre,
+            lat: Number(lat),
+            lon: Number(lon)
+          };
+        })
+        .filter(s => estDansParis(s.lat, s.lon));
+      if (adressesBan.length > 0) {
+        return [...correspondancesStations, ...adressesBan].slice(0, 6);
+      }
+    }
+  } catch {
+    /* repli sur Photon */
+  }
 
   try {
-    const biaisPhoton =
-      biaisGeo && typeof biaisGeo.lat === 'number' && typeof biaisGeo.lon === 'number'
-        ? `&lat=${biaisGeo.lat}&lon=${biaisGeo.lon}`
-        : '';
     const res = await fetch(
-      `https://photon.komoot.io/api/?q=${encodeURIComponent(texte)}&limit=5&lang=fr&bbox=${BBOX_IDF}${biaisPhoton}`
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(texte)}&limit=5&lang=fr&bbox=${BBOX_IDF}&lat=${latBiais}&lon=${lonBiais}`,
+      { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined }
     );
     if (res.ok) {
       const data = await res.json();

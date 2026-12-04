@@ -11,6 +11,7 @@ import {
   nettoyerStyleOpenFreeMap
 } from '../utils/carteItineraire.js';
 import { deprojeterLocalVersGeo, projeterGeoVersLocal } from '../utils/geometrieGeo.js';
+import { suggererAdresses } from '../services/itineraireApi.js';
 
 // Style 2D "Plan Métro de Paris avec rues" (fond vectoriel clair OpenFreeMap Positron sans clé API ou rues OSM)
 function obtenirStyle2D(fond = 'ratp') {
@@ -54,6 +55,7 @@ export function PlanCadastral2D({
   onSelectionnerStation
 }) {
   const [rechercheRue, setRechercheRue] = useState('');
+  const [ruesExternes, setRuesExternes] = useState([]);
   const [resultatsOuverts, setResultatsOuverts] = useState(false);
   const [pleinEcran, setPleinEcran] = useState(false);
   const [fondCarte, setFondCarte] = useState('ratp'); // 'ratp' | 'osm'
@@ -417,8 +419,47 @@ export function PlanCadastral2D({
   const ruesFiltrees = useMemo(() => {
     const norm = normaliserTexteRecherche(rechercheRue);
     if (!norm) return [];
-    return ruesUniques.filter(r => normaliserTexteRecherche(r.name).includes(norm)).slice(0, 20);
+    return ruesUniques.filter(r => normaliserTexteRecherche(r.name).includes(norm)).slice(0, 12);
   }, [rechercheRue, ruesUniques]);
+
+  // Autocomplétion externe (BAN data.gouv / stations / Photon) pour fonctionner aussi en ligne sans Overpass
+  useEffect(() => {
+    const q = rechercheRue.trim();
+    if (!resultatsOuverts || q.length < 2) {
+      setRuesExternes([]);
+      return undefined;
+    }
+    let annule = false;
+    const timer = setTimeout(async () => {
+      const suggestions = await suggererAdresses(q, geoCible, stationsTransport);
+      if (annule) return;
+      const orig = origineGeo || { lat: 48.873, lon: 2.332 };
+      const converties = (suggestions || [])
+        .filter(s => typeof s.lat === 'number' && typeof s.lon === 'number')
+        .map(s => {
+          const [px, pz] = projeterGeoVersLocal(s.lat, s.lon, orig);
+          return {
+            id: s.id,
+            name: s.libelle,
+            sousTitre: s.sousTitre || '',
+            isMain: false,
+            x: px,
+            z: pz
+          };
+        });
+      setRuesExternes(converties);
+    }, 220);
+    return () => {
+      annule = true;
+      clearTimeout(timer);
+    };
+  }, [rechercheRue, resultatsOuverts, geoCible, origineGeo, stationsTransport]);
+
+  const ruesAffichees = useMemo(() => {
+    const vus = new Set(ruesFiltrees.map(r => normaliserTexteRecherche(r.name)));
+    const extras = ruesExternes.filter(r => !vus.has(normaliserTexteRecherche(r.name)));
+    return [...ruesFiltrees, ...extras].slice(0, 12);
+  }, [ruesFiltrees, ruesExternes]);
 
   const choisirRue = rue => {
     if (!rue) return;
@@ -536,9 +577,9 @@ export function PlanCadastral2D({
             if (rechercheRue.trim().length > 0) setResultatsOuverts(true);
           }}
           onKeyDown={e => {
-            if (e.key === 'Enter' && ruesFiltrees.length > 0) {
+            if (e.key === 'Enter' && ruesAffichees.length > 0) {
               e.preventDefault();
-              choisirRue(ruesFiltrees[0]);
+              choisirRue(ruesAffichees[0]);
             }
           }}
           placeholder="Chercher une rue..."
@@ -561,17 +602,20 @@ export function PlanCadastral2D({
         )}
         {resultatsOuverts && rechercheRue.trim().length > 0 && (
           <ul className="absolute left-0 right-0 top-full mt-1 z-30 max-h-36 overflow-y-auto ds-scrollbar rounded-xl bg-slate-950/95 border border-white/15 shadow-2xl p-1 space-y-0.5">
-            {ruesFiltrees.length === 0 ? (
+            {ruesAffichees.length === 0 ? (
               <li className="text-[10px] font-mono-tech text-zinc-400 px-2 py-1.5">Aucune rue trouvée</li>
             ) : (
-              ruesFiltrees.map(r => (
-                <li key={r.name}>
+              ruesAffichees.map(r => (
+                <li key={r.id || r.name}>
                   <button
                     type="button"
                     onClick={() => choisirRue(r)}
                     className="w-full text-left px-2 py-1 rounded-lg hover:bg-white/10 text-[10px] text-zinc-100 flex items-center justify-between gap-1.5"
                   >
-                    <span className="truncate">{r.name}</span>
+                    <div className="min-w-0">
+                      <div className="truncate">{r.name}</div>
+                      {r.sousTitre && <div className="text-[9px] text-zinc-400 truncate">{r.sousTitre}</div>}
+                    </div>
                     <span className="text-[8px] font-mono-tech text-amber-300 shrink-0">
                       {r.isMain ? 'AXE' : 'RUE'}
                     </span>
