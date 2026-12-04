@@ -36,11 +36,13 @@ export function VueSatelliteMapLibre({
   stationSelectionneeId = null,
   onSelectionnerStation,
   modeRotation = false,
-  reperesVisibles = true
+  reperesVisibles = true,
+  apercu3DVisible = true
 }) {
   const conteneurRef = useRef(null);
   const carteRef = useRef(null);
   const modeRotationRef = useRef(modeRotation);
+  const apercu3DVisibleRef = useRef(apercu3DVisible);
   const marqueurGpsRef = useRef(null);
   const marqueursStationsRef = useRef([]);
   const boutonsStationsRef = useRef(new Map());
@@ -175,13 +177,15 @@ export function VueSatelliteMapLibre({
         const urlInit = ENV_GOOGLE_MAP_TILES_KEY
           ? `https://tile.googleapis.com/v1/3dtiles/root.json?key=${encodeURIComponent(ENV_GOOGLE_MAP_TILES_KEY)}`
           : ENV_BITRUVIUS_TILESET_URL;
-        if (ENV_CESIUM_TOKEN || urlInit) {
+        if (apercu3DVisibleRef.current && (ENV_CESIUM_TOKEN || urlInit)) {
           chargerCoucheBitruvius(carte, {
             urlTileset: urlInit,
             tokenCesium: ENV_CESIUM_TOKEN,
             assetIdCesium: ENV_CESIUM_ASSET_ID || '2275207',
             centre: derniereCibleEnvoyeRef.current
           });
+        } else if (!apercu3DVisibleRef.current) {
+          basculerExtrusionsStyle(carte, false);
         }
       });
 
@@ -219,21 +223,21 @@ export function VueSatelliteMapLibre({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const basculerExtrusionsStyle = (carte, visible) => {
+    const couches = carte.getStyle()?.layers || [];
+    couches.forEach(l => {
+      if (l.type === 'fill-extrusion') {
+        carte.setLayoutProperty(l.id, 'visibility', visible ? 'visible' : 'none');
+      }
+    });
+  };
+
   const chargerCoucheBitruvius = async (carte, config) => {
-    if (!carte || !cartePreteRef.current) return;
+    if (!carte || !cartePreteRef.current || !apercu3DVisibleRef.current) return;
     if (coucheBitruviusRef.current && carte.getLayer('bitruvius-3d-tiles')) {
       carte.removeLayer('bitruvius-3d-tiles');
       coucheBitruviusRef.current = null;
     }
-
-    const basculerExtrusionsStyle = visible => {
-      const couches = carte.getStyle()?.layers || [];
-      couches.forEach(l => {
-        if (l.type === 'fill-extrusion') {
-          carte.setLayoutProperty(l.id, 'visibility', visible ? 'visible' : 'none');
-        }
-      });
-    };
 
     const { urlTileset = '', tokenCesium = '', assetIdCesium = '2275207', centre = geoCentre } = config || {};
     if (!tokenCesium && !urlTileset) {
@@ -278,7 +282,7 @@ export function VueSatelliteMapLibre({
       const avantCouche = carte.getLayer('itineraire-contour') ? 'itineraire-contour' : undefined;
       carte.addLayer(couche, avantCouche);
       coucheBitruviusRef.current = couche;
-      basculerExtrusionsStyle(false);
+      basculerExtrusionsStyle(carte, false);
     } catch (err) {
       console.error('[Cesium / Bitruvius]', err);
       if (onToast) onToast(`⚠️ Erreur Cesium / 3D Tiles : ${err?.message || 'token ou asset invalide'}`);
@@ -299,11 +303,43 @@ export function VueSatelliteMapLibre({
     carte.flyTo({
       center: [geoCentre.lon, geoCentre.lat],
       zoom: Math.max(carte.getZoom(), 16.2),
-      pitch: 55,
+      pitch: apercu3DVisibleRef.current ? 55 : 0,
       duration: 850,
       essential: true
     });
   }, [geoCentre]);
+
+  // Bascule l'affichage de l'aperçu 3D (Google 3D Tiles + bâtiments extrudés)
+  useEffect(() => {
+    apercu3DVisibleRef.current = apercu3DVisible;
+    const carte = carteRef.current;
+    if (!carte || !cartePreteRef.current) return;
+
+    if (!apercu3DVisible) {
+      if (carte.getLayer('bitruvius-3d-tiles')) {
+        carte.removeLayer('bitruvius-3d-tiles');
+        coucheBitruviusRef.current = null;
+      }
+      basculerExtrusionsStyle(carte, false);
+      carte.easeTo({ pitch: 0, duration: 350 });
+      return;
+    }
+
+    basculerExtrusionsStyle(carte, true);
+    carte.easeTo({ pitch: 55, duration: 350 });
+    const urlInit = ENV_GOOGLE_MAP_TILES_KEY
+      ? `https://tile.googleapis.com/v1/3dtiles/root.json?key=${encodeURIComponent(ENV_GOOGLE_MAP_TILES_KEY)}`
+      : ENV_BITRUVIUS_TILESET_URL;
+    if ((ENV_CESIUM_TOKEN || urlInit) && !carte.getLayer('bitruvius-3d-tiles')) {
+      chargerCoucheBitruvius(carte, {
+        urlTileset: urlInit,
+        tokenCesium: ENV_CESIUM_TOKEN,
+        assetIdCesium: ENV_CESIUM_ASSET_ID || '2275207',
+        centre: derniereCibleEnvoyeRef.current
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apercu3DVisible]);
 
   // Met à jour le tracé des lignes ferrées (Métro / RER / Tram) sur la vue 3D
   useEffect(() => {

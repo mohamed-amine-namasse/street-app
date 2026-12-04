@@ -106,6 +106,7 @@ export default function App() {
   const [contourCommuneActif, setContourCommuneActif] = useState(null);
   const [modeRotation, setModeRotation] = useState(false);
   const [reperesVisibles, setReperesVisibles] = useState(true);
+  const [apercu3DVisible, setApercu3DVisible] = useState(true);
   const [toast, setToast] = useState({ message: 'Prêt', visible: false });
 
   // Affiche une notification temporaire
@@ -666,6 +667,7 @@ export default function App() {
           onSelectionnerStation={ouvrirStation}
           modeRotation={modeRotation}
           reperesVisibles={reperesVisibles}
+          apercu3DVisible={apercu3DVisible}
         />
       </main>
 
@@ -678,6 +680,8 @@ export default function App() {
         onBasculerRotation={() => setModeRotation(v => !v)}
         reperesVisibles={reperesVisibles}
         onBasculerReperes={() => setReperesVisibles(v => !v)}
+        apercu3DVisible={apercu3DVisible}
+        onBasculerApercu3D={() => setApercu3DVisible(v => !v)}
         onLocaliser={localiserUtilisateur}
         onRecentrer={() => {
           cibleRef.current.set(0, 1.5, 0);

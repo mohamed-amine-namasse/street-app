@@ -8,6 +8,8 @@ export function BarreSuperieure({
   onBasculerRotation,
   reperesVisibles = true,
   onBasculerReperes,
+  apercu3DVisible = true,
+  onBasculerApercu3D,
   onLocaliser,
   onBasculerPlan,
   onBasculerFiche,
@@ -83,6 +85,23 @@ export function BarreSuperieure({
             {reperesVisibles ? '👁' : '🚫'}
           </span>
           <span>{reperesVisibles ? 'Repères' : 'Masqués'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onBasculerApercu3D}
+          aria-pressed={apercu3DVisible}
+          className={`shrink-0 glass-panel active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium border flex items-center gap-1.5 ${
+            apercu3DVisible
+              ? 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border-cyan-400/40'
+              : 'bg-white/5 hover:bg-white/10 text-zinc-400 border-white/15'
+          }`}
+          title={apercu3DVisible ? "Masquer l'aperçu 3D (passer en vue carte plate)" : "Afficher l'aperçu 3D"}
+        >
+          <span className="text-sm leading-none" aria-hidden="true">
+            {apercu3DVisible ? '🏙️' : '🗺️'}
+          </span>
+          <span>{apercu3DVisible ? '3D' : '2D'}</span>
         </button>
 
         <button
