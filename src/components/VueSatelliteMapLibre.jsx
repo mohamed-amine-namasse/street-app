@@ -127,7 +127,6 @@ export function VueSatelliteMapLibre({
         minPitch: 0,
         maxPitch: 60,
         renderWorldCopies: false,
-        attributionControl: false,
         canvasContextAttributes: { antialias: true }
       });
 
@@ -140,7 +139,6 @@ export function VueSatelliteMapLibre({
       });
 
       carte.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
-      carte.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
 
       // Synchronise le déplacement utilisateur sur MapLibre avec App.jsx (voie survolée, Plan 2D, streaming OSM)
       carte.on('moveend', () => {
