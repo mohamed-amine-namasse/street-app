@@ -165,4 +165,21 @@ a:focus-visible {
     width: 20px;
     height: 20px;
   }
+
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    display: flex;
+    align-items: center;
+    height: 20px;
+    max-width: calc(100vw - 12px);
+    padding: 0 24px 0 8px;
+    font-size: 9px;
+    line-height: 20px;
+  }
+
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
