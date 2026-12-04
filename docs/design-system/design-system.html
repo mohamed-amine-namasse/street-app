@@ -8906,7 +8906,7 @@
   <!-- APPLICATION LOGIC & STATE ENGINE                                        -->
   <!-- ======================================================================= -->
   <script>
-    const STORAGE_KEY = 'ds_studio_v5_street_app';
+    const STORAGE_KEY = 'ds_studio_v7_street_app';
     let currentPreviewTheme = 'light';
     let currentSimulatedState = 'default';
     let currentPlaygroundState = 'default';
@@ -8924,12 +8924,12 @@
           customCss: [
             { property: 'backdrop-filter', value: 'blur(14px)', state: 'default', target: '', enabled: true }
           ],
-          doUsage: 'Déclencher les actions HUD (Ma position, Glisser/Pivoter, Étendre la ville, Conduire, Cartographier, Ville entière).',
-          dontUsage: 'Ne pas utiliser pour les filtres passifs ; utiliser les badges de typologie ou chips prédéfinis.',
-          anatomy: ['1. Conteneur glass-panel ou dégradé (amber/emerald)', '2. Icône SVG ou Emoji sémantique', '3. Libellé court en français'],
+          doUsage: 'Déclencher les actions HUD (Ma position, Itinéraire, Plan Métro 2D, Réseau, Rechercher, Partir d’ici / Y aller).',
+          dontUsage: 'Ne pas utiliser pour les pastilles passives de lignes ; utiliser obtenirClassePastilleLigne.',
+          anatomy: ['1. Conteneur glass-panel ou dégradé (sky/indigo)', '2. Icône SVG ou Emoji sémantique', '3. Libellé court en français'],
           props: [
-            { name: 'onClick', type: '() => void', defaultVal: '-', required: true, desc: 'Action déclenchée sur la scène 3D ou l’API' },
-            { name: 'disabled', type: 'boolean', defaultVal: 'false', required: false, desc: 'Désactive pendant chargementScan ou chargementVille' },
+            { name: 'onClick', type: '() => void', defaultVal: '-', required: true, desc: 'Action déclenchée sur la carte ou les panneaux' },
+            { name: 'disabled', type: 'boolean', defaultVal: 'false', required: false, desc: 'Désactive pendant chargementRecherche ou calculEnCours' },
             { name: 'title', type: 'string', defaultVal: "''", required: false, desc: 'Infobulle descriptive au survol' }
           ],
           ariaRole: 'button natif',
@@ -8937,59 +8937,47 @@
         },
         'text-input': {
           tokens: { px: 10, py: 8, gap: 6, radius: '12px', borderWidth: 1, fontSize: 13, fontWeight: '400', minHeight: 36, boxShadow: 'none', transition: 'border-color 150ms ease' },
-          doUsage: 'Saisir une ville ou adresse dans BarreRecherche pour lancer le géocodage Nominatim / Photon.',
+          doUsage: 'Saisir une gare, rue ou commune d’Île-de-France dans BarreRecherche ou PanneauItineraire avec autocomplétion GPS.',
           dontUsage: 'Ne jamais bloquer la saisie pendant le déplacement libre sur la carte 3D.',
-          anatomy: ['1. Input transparent dans conteneur glass-panel', '2. Placeholder explicite', '3. Boutons submit Cartographier / Ville entière'],
+          anatomy: ['1. Input transparent dans conteneur glass-panel', '2. Liste de suggestions .ds-scrollbar', '3. Bouton Rechercher'],
           props: [
-            { name: 'value', type: 'string', defaultVal: "''", required: true, desc: 'Valeur contrôlée requeteSaisie' },
-            { name: 'onChange', type: '(val: string) => void', defaultVal: '-', required: true, desc: 'Met à jour la requête saisie' }
+            { name: 'value', type: 'string', defaultVal: "''", required: true, desc: 'Valeur contrôlée requeteSaisie / texteDepart / texteArrivee' },
+            { name: 'onChange', type: '(val: string) => void', defaultVal: '-', required: true, desc: 'Met à jour la saisie et déclenche suggererAdresses' }
           ],
           ariaRole: 'textbox',
-          keyboard: 'Entrée : Lancer Cartographier • Tab : Bouton suivant'
+          keyboard: '↑ / ↓ : Parcourir les suggestions • Entrée : Valider • Échap : Fermer'
         },
         'search-input': {
           tokens: { px: 8, py: 4, gap: 4, radius: '8px', borderWidth: 1, fontSize: 11, fontWeight: '500', minHeight: 28 },
-          doUsage: 'Filtrer les rues générées (PlanCadastral2D) ou les bâtiments d’une typologie (FicheUrbaine).',
-          dontUsage: 'Ne pas déclencher d’appel réseau sur la frappe ; filtrer uniquement les données locales déjà chargées.',
-          anatomy: ['1. Champ monospace / sans-serif', '2. Bouton d’effacement rapide (✕)', '3. Liste déroulante de résultats cliquables'],
+          doUsage: 'Filtrer les rues (PlanCadastral2D) ou les gares/lignes de la commune active (FicheUrbaine).',
+          dontUsage: 'Ne pas déclencher d’appel réseau sur la frappe dans FicheUrbaine ; filtrer uniquement les stations de la commune déjà chargées.',
+          anatomy: ['1. Champ monospace / sans-serif', '2. Bouton d’effacement rapide (✕)', '3. Liste scrollable .ds-scrollbar'],
           props: [
-            { name: 'value', type: 'string', defaultVal: "''", required: true, desc: 'Terme de recherche ou filtre typologie' },
+            { name: 'value', type: 'string', defaultVal: "''", required: true, desc: 'Terme de recherche ou filtre station/ligne' },
             { name: 'onClear', type: '() => void', defaultVal: '-', required: false, desc: 'Réinitialise le filtre' }
           ],
           ariaRole: 'searchbox',
           keyboard: 'Entrée : Centrer sur le 1er résultat • Échap : Fermer la liste'
         },
-        'select': {
-          tokens: { px: 6, py: 4, gap: 4, radius: '8px', borderWidth: 1, fontSize: 10, fontWeight: '600', minHeight: 26 },
-          doUsage: 'Sélectionner instantanément une ville déjà enregistrée dans IndexedDB (⚡ Cache).',
-          dontUsage: 'Ne pas afficher le sélecteur si villesEnCache est vide.',
-          anatomy: ['1. Select compact monospace', '2. Option par défaut ⚡ Cache (N)', '3. Options villes avec ★ si ville complète et compteur bâtiments'],
-          props: [
-            { name: 'villesEnCache', type: 'Array<MetaVille>', defaultVal: '[]', required: true, desc: 'Métadonnées lues depuis IndexedDB via useCacheVilles' },
-            { name: 'onChargerVilleCache', type: '(cle: string) => void', defaultVal: '-', required: true, desc: 'Restaure la ville sélectionnée' }
-          ],
-          ariaRole: 'combobox natif (<select>)',
-          keyboard: 'Flèches Haut/Bas : Parcourir • Entrée : Charger la ville'
-        },
         'badge': {
-          tokens: { px: 8, py: 2, gap: 4, radius: '6px', borderWidth: 1, fontSize: 10, fontWeight: '600', minHeight: 22 },
-          doUsage: 'Afficher et filtrer les typologies bâties (THEMES_TYPOLOGIE), arrêts Tram/Bus et tags matériaux.',
-          dontUsage: 'Ne pas désynchroniser la couleur du badge avec celle du bâtiment 3D et du polygone 2D.',
-          anatomy: ['1. Emoji / icône typologique', '2. Libellé canonique', '3. Compteur entre parenthèses'],
+          tokens: { px: 8, py: 2, gap: 4, radius: '9999px / 6px', borderWidth: 1, fontSize: 10, fontWeight: '700', minHeight: 18 },
+          doUsage: 'Afficher les pastilles de lignes RATP / IDFM via obtenirClassePastilleLigne (rondes pour le Métro, rectangles arrondis pour RER/Train et Tram).',
+          dontUsage: 'Ne pas utiliser de carré pour les lignes de Métro ni préfixer les numéros de Métro par M.',
+          anatomy: ['1. Fond couleur officielle de la ligne', '2. Libellé court (1, 14, A, T6…)'],
           props: [
-            { name: 'cleBadge', type: 'string', defaultVal: "''", required: true, desc: 'Clé canonique de la typologie ou __TRAM__ / __BUS__' },
-            { name: 'actif', type: 'boolean', defaultVal: 'false', required: false, desc: 'Ajoute ring-2 ring-amber-400 si sélectionné' }
+            { name: 'mode', type: "'Métro' | 'RER / Train' | 'Tram'", defaultVal: "'Métro'", required: true, desc: 'Détermine la forme ronde ou rectangulaire' },
+            { name: 'compact', type: 'boolean', defaultVal: 'false', required: false, desc: 'Format réduit pour les listes et étapes' }
           ],
-          ariaRole: 'button',
-          keyboard: 'Entrée / Espace : Ouvrir ou fermer la liste des bâtiments'
+          ariaRole: 'status / badge',
+          keyboard: 'Non interactif (indicateur visuel de ligne)'
         },
         'card': {
           tokens: { px: 16, py: 16, gap: 10, radius: '16px', borderWidth: 1, fontSize: 12, fontWeight: '400', minHeight: 80, boxShadow: '0 18px 45px -10px rgba(0, 0, 0, 0.72)', transition: 'all 300ms ease' },
           customCss: [
             { property: 'backdrop-filter', value: 'blur(14px)', state: 'default', target: '', enabled: true }
           ],
-          doUsage: 'Encapsuler les panneaux HUD flottants (PlanCadastral2D, FicheUrbaine, EcranChargementVille) avec .glass-panel.',
-          dontUsage: 'Éviter les fonds opaques qui masquent inutilement la scène Three.js en arrière-plan.',
+          doUsage: 'Encapsuler les panneaux HUD flottants (PlanCadastral2D, FicheUrbaine, PanneauItineraire, FicheDetailStation) avec .glass-panel.',
+          dontUsage: 'Éviter les fonds opaques qui masquent inutilement la carte MapLibre 3D en arrière-plan.',
           anatomy: ['1. Conteneur .glass-panel rounded-2xl', '2. En-tête monospace + actions', '3. Grille de métriques / contenu scrollable'],
           props: [
             { name: 'visible', type: 'boolean', defaultVal: 'true', required: true, desc: 'Contrôle l’affichage du panneau' }
@@ -8999,7 +8987,7 @@
         },
         'toast': {
           tokens: { px: 16, py: 6, gap: 6, radius: '9999px', borderWidth: 1, fontSize: 12, fontWeight: '500', minHeight: 28, transition: 'opacity 300ms ease' },
-          doUsage: 'Informer brièvement l’utilisateur (chargement IndexedDB, géolocalisation, changement de mode, erreur OSM).',
+          doUsage: 'Informer brièvement l’utilisateur (chargement IndexedDB, géolocalisation, changement de mode, erreur réseau).',
           dontUsage: 'Ne pas bloquer les interactions sur la carte 3D (pointer-events-none).',
           anatomy: ['1. Pilule .glass-panel centrée en haut', '2. Message court en amber-200'],
           props: [
@@ -9011,16 +8999,16 @@
         },
         'modal': {
           tokens: { px: 20, py: 16, gap: 10, radius: '16px', borderWidth: 1, fontSize: 13, fontWeight: '500', minHeight: 140, boxShadow: '0 25px 50px -12px rgba(0,0,0,0.85)' },
-          doUsage: 'Afficher la progression de génération intégrale d’une ville (EcranChargementVille) avec bouton Stop.',
-          dontUsage: 'Ne pas utiliser pour les chargements de secteurs unitaires (utiliser un toast ou .ai-loading).',
-          anatomy: ['1. Backdrop flouté bg-slate-950/75', '2. Carte .glass-panel bordure emerald-400/50', '3. Barre de progression + compteur quartiers/bâtiments + bouton Stop'],
+          doUsage: 'Afficher le détail d’une gare (FicheDetailStation) avec ses pastilles de lignes et les actions Partir d’ici / Y aller.',
+          dontUsage: 'Ne pas encombrer la modale avec des horaires théoriques de prochains passages.',
+          anatomy: ['1. Backdrop flouté bg-slate-950/70', '2. Carte .glass-panel bordure sky-400/35', '3. Pastilles de lignes (rondes Métro, rectangles RER/Tram) + boutons Partir d’ici / Y aller'],
           props: [
-            { name: 'visible', type: 'boolean', defaultVal: 'false', required: true, desc: 'Affiche ou masque la modale' },
-            { name: 'pourcentage', type: 'number', defaultVal: '0', required: true, desc: 'Progression de 0 à 100%' },
-            { name: 'onArreter', type: '() => void', defaultVal: '-', required: true, desc: 'Interrompt la génération en cours' }
+            { name: 'station', type: 'object | null', defaultVal: 'null', required: true, desc: 'Station sélectionnée et ses lignes' },
+            { name: 'onPartirIci', type: '(station) => void', defaultVal: '-', required: true, desc: 'Définit la station comme point de départ' },
+            { name: 'onAllerIci', type: '(station) => void', defaultVal: '-', required: true, desc: 'Définit la station comme destination' }
           ],
           ariaRole: 'dialog',
-          keyboard: 'Clic sur Stop : Interrompre la génération et sauvegarder l’avancement'
+          keyboard: 'Échap : Fermer la fiche détail de la station'
         }
       };
 
@@ -9062,46 +9050,43 @@
     function getDefaultState() {
       const defaultComponents = [
         // A. Actions & Contrôles
-        { id: 'button', cat: 'A. Actions & Contrôles', name: 'Button', desc: 'BarreSuperieure, BarreRecherche, HudConduite (Ambre, Émeraude, Indigo, Rose)', status: 'done' },
-        { id: 'icon-button', cat: 'A. Actions & Contrôles', name: 'IconButton', desc: 'Boutons icônes SVG, contrôles zoom Plan 2D (+/-/fit), import/export JSON', status: 'done' },
-        { id: 'segmented', cat: 'A. Actions & Contrôles', name: 'ButtonGroup / SegmentedControl', desc: 'Groupes de boutons BarreSuperieure, contrôles Plan 2D (⊞ − +) et HudConduite (◀ ▶ / FREIN GAZ)', status: 'done' },
-        { id: 'close-button', cat: 'A. Actions & Contrôles', name: 'CloseButton', desc: 'Fermeture FicheUrbaine, dropdown typologie et effacement recherche', status: 'done' },
+        { id: 'button', cat: 'A. Actions & Contrôles', name: 'Button', desc: 'BarreSuperieure, BarreRecherche, PanneauItineraire, FicheDetailStation (Sky, Ambre, Émeraude, Indigo)', status: 'done' },
+        { id: 'icon-button', cat: 'A. Actions & Contrôles', name: 'IconButton', desc: 'Boutons icônes SVG (Ma position, Itinéraire, contrôles Plan 2D +/−/centrer/plein écran)', status: 'done' },
+        { id: 'segmented', cat: 'A. Actions & Contrôles', name: 'ButtonGroup / SegmentedControl', desc: 'Modes d’itinéraire (Transports/Marche/Vélo/Voiture), filtres réseau (Tous/Métro/RER/Tram) et fond 2D', status: 'done' },
+        { id: 'close-button', cat: 'A. Actions & Contrôles', name: 'CloseButton', desc: 'Fermeture FicheUrbaine, PanneauItineraire, FicheDetailStation et PlanCadastral2D', status: 'done' },
         // B. Formulaires & Saisie
-        { id: 'text-input', cat: 'B. Formulaires & Saisie', name: 'TextInput', desc: 'Champ de saisie ville/adresse dans BarreRecherche', status: 'done' },
-        { id: 'select', cat: 'B. Formulaires & Saisie', name: 'Select', desc: 'Sélecteur des villes en cache IndexedDB dans FicheUrbaine', status: 'done' },
-        { id: 'search-input', cat: 'B. Formulaires & Saisie', name: 'SearchInput', desc: 'Recherche de rues (PlanCadastral2D) et filtre de typologies (FicheUrbaine)', status: 'done' },
+        { id: 'text-input', cat: 'B. Formulaires & Saisie', name: 'TextInput', desc: 'Champs Départ / Destination (PanneauItineraire) et BarreRecherche avec autocomplétion GPS', status: 'done' },
+        { id: 'search-input', cat: 'B. Formulaires & Saisie', name: 'SearchInput', desc: 'Recherche de rues (PlanCadastral2D) et filtre de stations/lignes (FicheUrbaine)', status: 'done' },
         // C. Affichage de Données
-        { id: 'card', cat: 'C. Affichage de Données', name: 'Card', desc: 'Panneaux .glass-panel (rounded-2xl) et cartes métriques Bâtiments/Gabarit/DPE (rounded-xl)', status: 'done' },
-        { id: 'badge', cat: 'C. Affichage de Données', name: 'Badge / Tag / Chip', desc: 'Badges typologies (THEMES_TYPOLOGIE), tags matériaux et chips prédéfinis (rounded-full)', status: 'done' },
-        { id: 'emptystate', cat: 'C. Affichage de Données', name: 'EmptyState', desc: 'Messages d’état vide dans recherche de rues et filtre typologies', status: 'done' },
+        { id: 'card', cat: 'C. Affichage de Données', name: 'Card', desc: 'Panneaux .glass-panel (rounded-2xl), propositions d’itinéraires et compteurs Métro/RER/Tram (rounded-xl)', status: 'done' },
+        { id: 'badge', cat: 'C. Affichage de Données', name: 'Badge / Tag / Chip', desc: 'Pastilles de lignes (rondes Métro, rectangles RER/Train/Tram via obtenirClassePastilleLigne)', status: 'done' },
+        { id: 'emptystate', cat: 'C. Affichage de Données', name: 'EmptyState', desc: 'Messages d’état vide dans le filtre des stations et la recherche de rues', status: 'done' },
         // D. Feedback & Overlays
         { id: 'toast', cat: 'D. Feedback & Overlays', name: 'Toast / Snackbar', desc: 'NotificationToast pilule (rounded-full) centrée en haut de l’écran', status: 'done' },
-        { id: 'modal', cat: 'D. Feedback & Overlays', name: 'Modal / Dialog', desc: 'EcranChargementVille (backdrop-blur-md) lors de la génération complète', status: 'done' },
-        { id: 'dropdown', cat: 'D. Feedback & Overlays', name: 'Popover & Dropdown', desc: 'Listes déroulantes d’autocomplétion des rues et de typologies', status: 'done' },
-        { id: 'progress', cat: 'D. Feedback & Overlays', name: 'Progress & Spinner', desc: 'Barre de progression (%) et animations .ai-loading / animate-ping', status: 'done' },
-        { id: 'divider', cat: 'D. Affichage de Données', name: 'Divider / Separator', desc: 'Séparateur vertical HudConduite (w-px bg-white/15) et bordures border-white/10', status: 'done' }
+        { id: 'modal', cat: 'D. Feedback & Overlays', name: 'Modal / Dialog', desc: 'FicheDetailStation (backdrop-blur-md) : correspondances et boutons Partir d’ici / Y aller', status: 'done' },
+        { id: 'dropdown', cat: 'D. Feedback & Overlays', name: 'Popover & Dropdown', desc: 'Listes déroulantes d’autocomplétion GPS (.ds-scrollbar, navigation clavier ↑/↓/Entrée)', status: 'done' }
       ];
 
       return {
         meta: {
-          projectName: 'URBANSCAN 3D — Street App',
+          projectName: 'PARIS TRANSIT 3D — Street App',
           version: '1.0.0',
           updatedAt: new Date().toISOString().split('T')[0],
-          owners: 'Équipe Street App — React, Vite, Tailwind CSS & Three.js',
+          owners: 'Équipe Street App — React, Vite, Tailwind CSS & MapLibre GL',
           figmaUrl: 'https://figma.com/@design-system',
           storybookUrl: 'https://ui.votredomaine.com',
           gitUrl: 'https://github.com/org/street-app'
         },
         vision: {
-          problem: 'Démocratiser la visualisation urbaine 2D/3D sans outils SIG lourds ni serveur Node.js, à partir des données OpenStreetMap.',
-          audience: 'Tout le monde (urbanistes, architectes, étudiants, grand public)',
-          scope: 'Scène 3D Three.js, Plan cadastral 2D SVG, HUD React & Cache IndexedDB',
+          problem: 'Explorer le réseau ferré d’Île-de-France en 2D/3D et calculer des itinéraires multimodaux sans serveur Node.js, à partir des données Open Data IDFM, OSRM et OpenStreetMap.',
+          audience: 'Usagers des transports en commun d’Île-de-France, piétons et cyclistes',
+          scope: 'Carte 3D MapLibre GL, Plan 2D interactif, HUD React (Itinéraire / Réseau / Recherche GPS) & Cache IndexedDB',
           principles: [
-            { title: 'HUD Glassmorphism léger', desc: 'Panneaux flottants translucides (.glass-panel) posés sur la scène 3D plein écran sans masquer la maquette.' },
-            { title: 'Code couleur par typologie', desc: 'Chaque catégorie bâtie (THEMES_TYPOLOGIE) partage la même couleur entre façades 3D, plan 2D et badges.' },
-            { title: 'Zéro backend & temps réel', desc: 'Appels directs aux APIs OpenStreetMap (Nominatim, Overpass) et persistance locale dans IndexedDB.' }
+            { title: 'HUD Glassmorphism léger', desc: 'Panneaux flottants translucides (.glass-panel) et scrollbars personnalisées (.ds-scrollbar / .no-scrollbar) posés sur la carte 3D.' },
+            { title: 'Signalétique RATP / IDFM fidèle', desc: 'Couleurs officielles par ligne, pastilles rondes pour le métro (1–14, 3bis, 7bis), rectangulaires pour RER/Train et Tram (T1–T13).' },
+            { title: 'Zéro backend & temps réel', desc: 'Appels directs aux APIs Open Data IDFM, OSRM, Photon, Nominatim, geo.api.gouv.fr et persistance locale dans IndexedDB.' }
           ],
-          tonePersonality: 'Technique, directe, claire et orientée cartographie',
+          tonePersonality: 'Technique, directe, claire et orientée mobilité Île-de-France',
           toneGrammar: 'Français clair, intitulés concis, variables et fonctions nommées en français (const / let)',
           toneErrorFormat: '[Icône ⚠️] + [Description claire du problème] + [Action suggérée]'
         },
@@ -9113,18 +9098,18 @@
             neutral: '#0B1220'
           },
           semantic: {
-            'bg-canvas':      { role: 'Fond général nocturne de la scène 3D', light: '#F8FAFC', dark: '#0B1220' },
+            'bg-canvas':      { role: 'Fond général nocturne de la carte 3D', light: '#F8FAFC', dark: '#0B1220' },
             'bg-surface':     { role: 'Panneaux HUD .glass-panel', light: '#FFFFFF', dark: '#0C121E' },
             'bg-elevated':    { role: 'Modales, dropdowns et cartes métriques', light: '#E2E8F0', dark: '#1E293B' },
             'text-primary':   { role: 'Titres et texte principal', light: '#0F172A', dark: '#F4F4F5' },
             'text-secondary': { role: 'Labels monospace et métadonnées', light: '#475569', dark: '#A1A1AA' },
             'border-subtle':  { role: 'Bordures des panneaux (rgba 255,255,255,0.12)', light: '#CBD5E1', dark: '#334155' },
             'border-strong':  { role: 'Focus ring et sélection active', light: '#D97706', dark: '#FBBF24' },
-            'action-primary': { role: 'Boutons principaux (Cartographier) et cône 3D', light: '#D97706', dark: '#F59E0B' },
-            'status-success': { role: 'Ville entière, cache IndexedDB, arrêts bus', light: '#15803D', dark: '#10B981' },
-            'status-warning': { role: 'Avertissement et gabarit moyen', light: '#B45309', dark: '#FBBF24' },
-            'status-danger':  { role: 'Frein conduite, bouton Stop, hôpitaux', light: '#DC2626', dark: '#F43F5E' },
-            'status-info':    { role: 'Tramway, littoral/mer, voie survolée', light: '#0369A1', dark: '#38BDF8' }
+            'action-primary': { role: 'Station sélectionnée et repère 2D', light: '#D97706', dark: '#F59E0B' },
+            'status-success': { role: 'Départ A, Tramway et mode Vélo', light: '#15803D', dark: '#10B981' },
+            'status-warning': { role: 'Station clignotante et alertes légères', light: '#B45309', dark: '#FBBF24' },
+            'status-danger':  { role: 'Destination B et erreurs', light: '#DC2626', dark: '#F43F5E' },
+            'status-info':    { role: 'Réseau IDFM, marche en pointillés, CTAs', light: '#0369A1', dark: '#38BDF8' }
           }
         },
         typography: {
@@ -9139,15 +9124,15 @@
           baseSizePx: 14,
           scaleRatio: 1.250,
           scale: {
-            'display-lg':  { rem: '1.50', lh: '1.15', weight: '700', usage: 'Compteur vitesse conduite (km/h)' },
-            'heading-xl':  { rem: '1.00', lh: '1.25', weight: '700', usage: 'Titre URBANSCAN 3D' },
-            'heading-lg':  { rem: '0.875', lh: '1.30', weight: '600', usage: 'Titre de fiche urbaine (H2)' },
-            'heading-md':  { rem: '0.75', lh: '1.35', weight: '600', usage: 'Boutons principaux et cartes métriques' },
-            'heading-sm':  { rem: '0.6875', lh: '1.35', weight: '500', usage: 'Chips prédéfinis et listes' },
+            'display-lg':  { rem: '1.00', lh: '1.25', weight: '700', usage: 'Durée d’itinéraire (PanneauItineraire)' },
+            'heading-xl':  { rem: '1.00', lh: '1.25', weight: '700', usage: 'Titre PARIS TRANSIT 3D' },
+            'heading-lg':  { rem: '0.875', lh: '1.30', weight: '600', usage: 'Titre de panneau (Métro • RER / Train • Tram)' },
+            'heading-md':  { rem: '0.75', lh: '1.35', weight: '600', usage: 'Boutons principaux et cartes compteurs' },
+            'heading-sm':  { rem: '0.6875', lh: '1.35', weight: '500', usage: 'Étapes d’itinéraire et filtres' },
             'body-lg':     { rem: '0.875', lh: '1.50', weight: '400', usage: 'Champ de recherche principal' },
-            'body-md':     { rem: '0.75', lh: '1.50', weight: '400', usage: 'Résumé architectural' },
+            'body-md':     { rem: '0.75', lh: '1.50', weight: '400', usage: 'Libellés de stations et suggestions' },
             'body-sm':     { rem: '0.6875', lh: '1.40', weight: '400', usage: 'Éléments de listes filtrables' },
-            'caption':     { rem: '0.625', lh: '1.30', weight: '500', usage: 'Badges typologies, coordonnées GPS' },
+            'caption':     { rem: '0.625', lh: '1.30', weight: '500', usage: 'Pastilles de lignes, distances et durées' },
             'code-inline': { rem: '0.625', lh: '1.30', weight: '600', usage: '.font-mono-tech (JetBrains Mono)' }
           }
         },
@@ -9176,17 +9161,17 @@
         patterns: {
           auth: 'Aucun système d’authentification (application ouverte sans backend).',
           forms: 'Recherche directe à la soumission ou via touches Entrée/Échap et boutons d’effacement rapide.',
-          destruction: 'Bouton Stop rouge sur la génération intégrale de ville avec sauvegarde partielle automatique.',
-          errors: 'Notifications toast non bloquantes + repli automatique sur 3 APIs de géocodage et 3 miroirs Overpass.'
+          destruction: 'Bouton Effacer dans PanneauItineraire pour réinitialiser le trajet et réafficher toutes les gares.',
+          errors: 'Notifications toast non bloquantes + repli sur le socle local IDFM, 3 APIs de géocodage et OSRM.'
         },
         a11y: {
           targetLevel: 'WCAG 2.2 Niveau AA',
-          touchTarget: '48x48px sur les contrôles tactiles du mode conduite, focus visible sur les champs'
+          touchTarget: 'Focus visible sur tous les contrôles, attributs aria-label/aria-pressed et navigation clavier ↑/↓/Entrée/Échap'
         },
         tech: {
-          framework: 'React 19 + Vite 8 + Three.js',
+          framework: 'React 19 + Vite 8 + MapLibre GL',
           styling: 'Tailwind CSS v4 (@tailwindcss/vite) + glassmorphism CSS',
-          headless: 'Hooks React natifs (useCacheVilles) + SVG déclaratif',
+          headless: 'Hooks React natifs + @bitruvius/sdk-maplibre (optionnel)',
           pipeline: 'Design Tokens JSON (docs/design-system/design-tokens.json)',
           testing: 'ESLint 9 (flat config) + Vite build',
           governance: 'Conventions AGENTS.md (français clair, const/let, sans serveur Node.js)'

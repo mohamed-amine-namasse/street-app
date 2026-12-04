@@ -125,6 +125,61 @@ export async function geocoderInverseCoords(lat, lon) {
   return { lat, lon, label: `Position (${lat.toFixed(4)}, ${lon.toFixed(4)})`, street: '', city: '' };
 }
 
+function pointDansAnneauGeo(lon, lat, anneau) {
+  let dedans = false;
+  for (let i = 0, j = anneau.length - 1; i < anneau.length; j = i++) {
+    const [xi, yi] = anneau[i];
+    const [xj, yj] = anneau[j];
+    const coupe = yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-12) + xi;
+    if (coupe) dedans = !dedans;
+  }
+  return dedans;
+}
+
+// Teste si un point GPS (lat, lon) se trouve à l'intérieur d'un polygone GeoJSON de commune
+export function estPointDansContourGeo(lat, lon, geometry) {
+  if (!geometry || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  if (geometry.type === 'Polygon') {
+    const [exterieur, ...trous] = geometry.coordinates || [];
+    if (!exterieur || !pointDansAnneauGeo(lon, lat, exterieur)) return false;
+    return !trous.some(trou => pointDansAnneauGeo(lon, lat, trou));
+  }
+  if (geometry.type === 'MultiPolygon') {
+    return (geometry.coordinates || []).some(poly => {
+      const [exterieur, ...trous] = poly || [];
+      if (!exterieur || !pointDansAnneauGeo(lon, lat, exterieur)) return false;
+      return !trous.some(trou => pointDansAnneauGeo(lon, lat, trou));
+    });
+  }
+  return false;
+}
+
+const cacheContoursCommunes = new Map();
+
+// Récupère le nom et le polygone officiel de la commune contenant (lat, lon) via geo.api.gouv.fr
+export async function recupererContourCommune(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const cle = `${lat.toFixed(3)}_${lon.toFixed(3)}`;
+  if (cacheContoursCommunes.has(cle)) return cacheContoursCommunes.get(cle);
+
+  try {
+    const url = `https://geo.api.gouv.fr/communes?lat=${lat}&lon=${lon}&fields=nom,contour&format=geojson&geometry=contour`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const feat = data?.features?.[0];
+    if (!feat?.geometry) return null;
+    const resultat = {
+      nom: feat.properties?.nom || '',
+      geometry: feat.geometry
+    };
+    cacheContoursCommunes.set(cle, resultat);
+    return resultat;
+  } catch {
+    return null;
+  }
+}
+
 // Interroge plusieurs miroirs Overpass en parallèle et garde la première réponse
 export async function requeteOverpassRapide(requete) {
   const body = 'data=' + encodeURIComponent(requete);

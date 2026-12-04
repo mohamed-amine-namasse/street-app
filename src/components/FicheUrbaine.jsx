@@ -152,7 +152,7 @@ export function FicheUrbaine({
                   {st.icone} {st.nom}
                 </span>
                 <div className="flex flex-wrap gap-1 mt-1">
-                  {(st.lignes || []).slice(0, 5).map(l => (
+                  {(st.lignes || []).map(l => (
                     <span
                       key={`${l.mode}-${l.code}`}
                       style={{ backgroundColor: l.couleur }}

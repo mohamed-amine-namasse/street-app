@@ -27,6 +27,7 @@ export function VueSatelliteMapLibre({
   onDeplacerCarte,
   onAjouterLieuxGoogle,
   onToast,
+  quartier = null,
   itineraireActif = null,
   tracesReseau = null,
   stationsTransport = [],
@@ -66,6 +67,39 @@ export function VueSatelliteMapLibre({
     }
     return origineGeo;
   }, [origineGeo, cibleVue]);
+
+  // Extrait jusqu'à 18 boulevards, avenues et rues nommés autour de la caméra (affichés si 3D Tiles couvre la carte)
+  const ruesNommees3D = useMemo(() => {
+    if (!quartier || !Array.isArray(quartier.roads) || !origineGeo) return [];
+    const cx = cibleVue?.x || 0;
+    const cz = cibleVue?.z || 0;
+    const parNom = new Map();
+    for (let i = 0; i < quartier.roads.length; i++) {
+      const r = quartier.roads[i];
+      const nom = String(r?.name || '').trim();
+      if (!nom || nom.length < 3 || !Array.isArray(r.pts) || r.pts.length < 2) continue;
+      const mid = r.pts[Math.floor(r.pts.length / 2)];
+      if (!Array.isArray(mid) || mid.length < 2) continue;
+      const dist = Math.hypot(mid[0] - cx, mid[1] - cz);
+      if (dist > 360) continue;
+      const cle = nom.toLowerCase();
+      const existant = parNom.get(cle);
+      if (!existant || dist < existant.dist) {
+        const geo = deprojeterLocalVersGeo(mid[0], mid[1], origineGeo);
+        parNom.set(cle, {
+          id: `rue-3d-${cle}`,
+          label: nom,
+          lat: geo.lat,
+          lon: geo.lon,
+          isMain: Boolean(r.isMain),
+          dist
+        });
+      }
+    }
+    return Array.from(parNom.values())
+      .sort((a, b) => (a.isMain === b.isMain ? a.dist - b.dist : a.isMain ? -1 : 1))
+      .slice(0, 18);
+  }, [quartier, origineGeo, cibleVue]);
 
   // Initialisation de la carte MapLibre GL JS (vue 3D + repères + Cesium ion)
   useEffect(() => {
@@ -116,11 +150,9 @@ export function VueSatelliteMapLibre({
       carte.on('style.load', () => {
         if (annule) return;
         cartePreteRef.current = true;
-        const layersStyle = carte.getStyle()?.layers || [];
-
-        // Masque les extrusions et les symboles 2D sur la vue 3D (les symboles sont affichés sur la carte 2D)
-        layersStyle.forEach(l => {
-          if (l.type === 'fill-extrusion' || l.type === 'symbol') {
+        // Garde les noms de boulevards/rues style Google Maps et masque les icônes POI superflues
+        (carte.getStyle()?.layers || []).forEach(l => {
+          if (l.type === 'symbol' && /poi/i.test(l.id)) {
             carte.setLayoutProperty(l.id, 'visibility', 'none');
           }
         });
@@ -275,12 +307,14 @@ export function VueSatelliteMapLibre({
     getVectorDrape(carte)?.refresh();
   }, [tracesReseau]);
 
-  // Affiche les pastilles des stations de Métro / RER / Train / Bus ancrées en 3D (zéro parallaxe)
+  // Affiche les pastilles des stations + les noms de boulevards/rues en 3D (si 3D Tiles actif)
   useEffect(() => {
     const carte = carteRef.current;
     marqueursStationsRef.current.forEach(m => m.remove());
     marqueursStationsRef.current = [];
-    if (!carte || !cartePreteRef.current || !Array.isArray(stationsTransport) || stationsTransport.length === 0) return;
+    const aStations = Array.isArray(stationsTransport) && stationsTransport.length > 0;
+    const aRues = Array.isArray(ruesNommees3D) && ruesNommees3D.length > 0;
+    if (!carte || !cartePreteRef.current || (!aStations && !aRues)) return;
 
     const idCouche = 'stations-3d-projecteur';
     if (carte.getLayer(idCouche)) {
@@ -292,7 +326,7 @@ export function VueSatelliteMapLibre({
     carte.getCanvasContainer().appendChild(conteneurOverlay);
     boutonsStationsRef.current.clear();
 
-    const elements = stationsTransport.map(station => {
+    const elementsStations = (stationsTransport || []).map(station => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.setAttribute('aria-label', `${station.nom}, ${station.resumeLignes || station.modePrincipal}`);
@@ -303,7 +337,7 @@ export function VueSatelliteMapLibre({
         'position:absolute',
         'left:0',
         'top:0',
-        `z-index:${estSel ? '10' : '1'}`,
+        `z-index:${estSel ? '10' : '2'}`,
         'pointer-events:auto',
         'display:none',
         'padding:3px 8px',
@@ -329,11 +363,44 @@ export function VueSatelliteMapLibre({
 
       conteneurOverlay.appendChild(btn);
       return {
-        station,
+        estLieu: false,
+        lon: station.lon,
+        lat: station.lat,
         btn,
         altitude: carte.queryTerrainElevation?.({ lng: station.lon, lat: station.lat }) || 0
       };
     });
+
+    const elementsRues = (ruesNommees3D || []).map(rue => {
+      const etiquette = document.createElement('span');
+      etiquette.style.cssText = [
+        'position:absolute',
+        'left:0',
+        'top:0',
+        'z-index:1',
+        'pointer-events:none',
+        'display:none',
+        'color:#ffffff',
+        'text-shadow:0 1px 3px rgba(0,0,0,0.95),0 0 2px rgba(0,0,0,0.95)',
+        'font-family:Inter,sans-serif',
+        `font-size:${rue.isMain ? '11.5px' : '10.5px'}`,
+        `font-weight:${rue.isMain ? '700' : '600'}`,
+        'letter-spacing:0.01em',
+        'white-space:nowrap',
+        'will-change:transform'
+      ].join(';');
+      etiquette.textContent = rue.label;
+      conteneurOverlay.appendChild(etiquette);
+      return {
+        estRue: true,
+        lon: rue.lon,
+        lat: rue.lat,
+        btn: etiquette,
+        altitude: carte.queryTerrainElevation?.({ lng: rue.lon, lat: rue.lat }) || 0
+      };
+    });
+
+    const elements = [...elementsStations, ...elementsRues];
 
     const sonderAltitudes3D = () => {
       const couche3D = coucheBitruviusRef.current;
@@ -343,9 +410,9 @@ export function VueSatelliteMapLibre({
         const indicesVisibles = [];
         const ptsVisibles = [];
         elements.forEach((el, idx) => {
-          if (bounds.contains([el.station.lon, el.station.lat])) {
+          if (bounds.contains([el.lon, el.lat])) {
             indicesVisibles.push(idx);
-            ptsVisibles.push({ lng: el.station.lon, lat: el.station.lat });
+            ptsVisibles.push({ lng: el.lon, lat: el.lat });
           }
         });
         if (ptsVisibles.length === 0) return;
@@ -373,12 +440,15 @@ export function VueSatelliteMapLibre({
         const m = options?.defaultProjectionData?.mainMatrix;
         if (!m) return;
         const rect = carte.getCanvas().getBoundingClientRect();
+        const zoomActuel = carte.getZoom();
+        const tiles3DActives = Boolean(coucheBitruviusRef.current);
         for (let i = 0; i < elements.length; i++) {
           const item = elements[i];
-          const merc = maplibregl.MercatorCoordinate.fromLngLat(
-            [item.station.lon, item.station.lat],
-            item.altitude
-          );
+          if (item.estRue && (!tiles3DActives || zoomActuel < 14.5)) {
+            item.btn.style.display = 'none';
+            continue;
+          }
+          const merc = maplibregl.MercatorCoordinate.fromLngLat([item.lon, item.lat], item.altitude);
           const cx = m[0] * merc.x + m[4] * merc.y + m[8] * merc.z + m[12];
           const cy = m[1] * merc.x + m[5] * merc.y + m[9] * merc.z + m[13];
           const cw = m[3] * merc.x + m[7] * merc.y + m[11] * merc.z + m[15];
@@ -418,7 +488,7 @@ export function VueSatelliteMapLibre({
       nettoyer();
       marqueursStationsRef.current = [];
     };
-  }, [stationsTransport]);
+  }, [stationsTransport, ruesNommees3D]);
 
   // Fait clignoter la pastille de la station sélectionnée
   useEffect(() => {

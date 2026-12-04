@@ -26,6 +26,14 @@
       "status-danger": { "$value": "#F43F5E", "$type": "color" },
       "status-info": { "$value": "#38BDF8", "$type": "color" }
     },
+    "transit": {
+      "metro": { "$value": "#F59E0B", "$type": "color", "$description": "Métro par défaut (pastille ronde)" },
+      "rer": { "$value": "#3B82F6", "$type": "color", "$description": "RER / Train par défaut (pastille rectangulaire)" },
+      "tram": { "$value": "#14B8A6", "$type": "color", "$description": "Tramway T1–T13 (pastille rectangulaire)" },
+      "marche": { "$value": "#38BDF8", "$type": "color", "$description": "Portion piétonne en pointillés" },
+      "velo": { "$value": "#10B981", "$type": "color", "$description": "Itinéraire Vélo" },
+      "voiture": { "$value": "#4285F4", "$type": "color", "$description": "Itinéraire Voiture" }
+    },
     "typologies": {
       "hospital": { "$value": "#EF4444", "$type": "color" },
       "pharmacy": { "$value": "#22C55E", "$type": "color" },

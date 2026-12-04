@@ -25,12 +25,15 @@ import {
 import {
   cacheBlocsOsm,
   creerQuartierVideNeutre,
+  estPointDansContourGeo,
   geocoderAdresse,
   geocoderInverseCoords,
+  recupererContourCommune,
   recupererQuartierOSM
 } from './services/apiUrbaine.js';
 import {
   deprojeterLocalVersGeo,
+  distanceGeoMetres,
   etiqueterElementsParCommune,
   projeterGeoVersLocal,
   reclasserElementsParCommune,
@@ -96,6 +99,7 @@ export default function App() {
   const [demandePointExterne, setDemandePointExterne] = useState(null);
   const [chargementRecherche, setChargementRecherche] = useState(false);
   const [vue2D, setVue2D] = useState({ x: 0, z: 0, rayon: 46, theta: 0.45, zoom: 1.0 });
+  const [contourCommuneActif, setContourCommuneActif] = useState(null);
   const [toast, setToast] = useState({ message: 'Prêt', visible: false });
 
   // Affiche une notification temporaire
@@ -543,6 +547,43 @@ export default function App() {
     });
     return stationsToutes.filter(st => idsLies.has(st.id));
   }, [itineraireActif, stationsFiltrees, stationsToutes]);
+
+  // Met à jour le polygone de la commune active selon la position de la caméra
+  useEffect(() => {
+    const centreActuel = deprojeterLocalVersGeo(vue2D.x, vue2D.z, origineGeo);
+    if (contourCommuneActif?.geometry && estPointDansContourGeo(centreActuel.lat, centreActuel.lon, contourCommuneActif.geometry)) {
+      return;
+    }
+    let annule = false;
+    const minuteur = setTimeout(async () => {
+      const contour = await recupererContourCommune(centreActuel.lat, centreActuel.lon);
+      if (!annule && contour?.geometry) {
+        setContourCommuneActif(contour);
+        if (contour.nom) {
+          etatUrbainRef.current.activeCommuneName = contour.nom;
+          setSousTitreFiche(contour.nom);
+        }
+      }
+    }, 220);
+    return () => {
+      annule = true;
+      clearTimeout(minuteur);
+    };
+  }, [vue2D.x, vue2D.z, origineGeo, contourCommuneActif]);
+
+  // Sans itinéraire actif, affiche dans la fiche de droite uniquement les stations de la même commune
+  const stationsSecteurFiche = useMemo(() => {
+    if (itineraireActif) return stationsAffichees;
+    const centreActuel = deprojeterLocalVersGeo(vue2D.x, vue2D.z, origineGeo);
+    const listeBase = contourCommuneActif?.geometry
+      ? stationsFiltrees.filter(st => estPointDansContourGeo(st.lat, st.lon, contourCommuneActif.geometry))
+      : stationsFiltrees.filter(st => distanceGeoMetres(centreActuel, { lat: st.lat, lon: st.lon }) <= 2500);
+    return [...listeBase].sort(
+      (a, b) =>
+        distanceGeoMetres(centreActuel, { lat: a.lat, lon: a.lon }) -
+        distanceGeoMetres(centreActuel, { lat: b.lat, lon: b.lon })
+    );
+  }, [itineraireActif, stationsAffichees, stationsFiltrees, contourCommuneActif, vue2D.x, vue2D.z, origineGeo]);
   const tracesFiltrees = filtrerTracesReseauParMode(tracesReseau, filtreModeTransport);
   const stationDetail =
     stationsFiltrees.find(st => st.id === stationDetailId) ||
@@ -612,6 +653,7 @@ export default function App() {
           }}
           onAjouterLieuxGoogle={ajouterLieuxGoogleDansQuartier}
           onToast={afficherToast}
+          quartier={quartierCourant}
           itineraireActif={itineraireActif}
           tracesReseau={tracesFiltrees}
           stationsTransport={stationsAffichees}
@@ -745,7 +787,7 @@ export default function App() {
         onFermer={() => setFicheVisible(false)}
         sousTitreFiche={sousTitreFiche}
         rueActive={rueActive}
-        stationsTransport={stationsAffichees}
+        stationsTransport={stationsSecteurFiche}
         stationSelectionneeId={stationSelectionneeId}
         filtreModeTransport={filtreModeTransport}
         onChangerFiltreMode={setFiltreModeTransport}
