@@ -56,6 +56,7 @@ export function PlanCadastral2D({
 }) {
   const [rechercheRue, setRechercheRue] = useState('');
   const [ruesExternes, setRuesExternes] = useState([]);
+  const [chargementRues, setChargementRues] = useState(false);
   const [resultatsOuverts, setResultatsOuverts] = useState(false);
   const [pleinEcran, setPleinEcran] = useState(false);
   const [fondCarte, setFondCarte] = useState('ratp'); // 'ratp' | 'osm'
@@ -427,33 +428,39 @@ export function PlanCadastral2D({
     const q = rechercheRue.trim();
     if (!resultatsOuverts || q.length < 2) {
       setRuesExternes([]);
+      setChargementRues(false);
       return undefined;
     }
     let annule = false;
+    setChargementRues(true);
     const timer = setTimeout(async () => {
-      const suggestions = await suggererAdresses(q, geoCible, stationsTransport);
-      if (annule) return;
-      const orig = origineGeo || { lat: 48.873, lon: 2.332 };
-      const converties = (suggestions || [])
-        .filter(s => typeof s.lat === 'number' && typeof s.lon === 'number')
-        .map(s => {
-          const [px, pz] = projeterGeoVersLocal(s.lat, s.lon, orig);
-          return {
-            id: s.id,
-            name: s.libelle,
-            sousTitre: s.sousTitre || '',
-            isMain: false,
-            x: px,
-            z: pz
-          };
-        });
-      setRuesExternes(converties);
+      try {
+        const orig = origineGeo || { lat: 48.873, lon: 2.332 };
+        const suggestions = await suggererAdresses(q, orig, stationsTransport);
+        if (annule) return;
+        const converties = (suggestions || [])
+          .filter(s => typeof s.lat === 'number' && typeof s.lon === 'number')
+          .map(s => {
+            const [px, pz] = projeterGeoVersLocal(s.lat, s.lon, orig);
+            return {
+              id: s.id,
+              name: s.libelle,
+              sousTitre: s.sousTitre || '',
+              isMain: false,
+              x: px,
+              z: pz
+            };
+          });
+        setRuesExternes(converties);
+      } finally {
+        if (!annule) setChargementRues(false);
+      }
     }, 220);
     return () => {
       annule = true;
       clearTimeout(timer);
     };
-  }, [rechercheRue, resultatsOuverts, geoCible, origineGeo, stationsTransport]);
+  }, [rechercheRue, resultatsOuverts, origineGeo, stationsTransport]);
 
   const ruesAffichees = useMemo(() => {
     const vus = new Set(ruesFiltrees.map(r => normaliserTexteRecherche(r.name)));
@@ -603,7 +610,9 @@ export function PlanCadastral2D({
         {resultatsOuverts && rechercheRue.trim().length > 0 && (
           <ul className="absolute left-0 right-0 top-full mt-1 z-30 max-h-36 overflow-y-auto ds-scrollbar rounded-xl bg-slate-950/95 border border-white/15 shadow-2xl p-1 space-y-0.5">
             {ruesAffichees.length === 0 ? (
-              <li className="text-[10px] font-mono-tech text-zinc-400 px-2 py-1.5">Aucune rue trouvée</li>
+              <li className="text-[10px] font-mono-tech text-zinc-400 px-2 py-1.5">
+                {chargementRues ? 'Recherche...' : 'Aucune rue trouvée'}
+              </li>
             ) : (
               ruesAffichees.map(r => (
                 <li key={r.id || r.name}>
