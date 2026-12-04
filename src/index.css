@@ -152,6 +152,17 @@ a:focus-visible {
 
 @media (max-width: 639px) {
   .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group {
-    margin-bottom: 68px !important;
+    margin-bottom: 72px !important;
+  }
+
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+    margin-bottom: 2px !important;
+    margin-right: 6px !important;
+    min-height: 20px;
+  }
+
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib-button {
+    width: 20px;
+    height: 20px;
   }
 }
