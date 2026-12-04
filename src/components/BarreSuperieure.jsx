@@ -6,6 +6,8 @@ export function BarreSuperieure({
   itineraireVisible,
   modeRotation = false,
   onBasculerRotation,
+  reperesVisibles = true,
+  onBasculerReperes,
   onLocaliser,
   onBasculerPlan,
   onBasculerFiche,
@@ -64,6 +66,23 @@ export function BarreSuperieure({
             {modeRotation ? '⟳' : '✥'}
           </span>
           <span>{modeRotation ? 'Pivoter' : 'Déplacer'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onBasculerReperes}
+          aria-pressed={reperesVisibles}
+          className={`shrink-0 glass-panel active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-medium border flex items-center gap-1.5 ${
+            reperesVisibles
+              ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border-emerald-400/40'
+              : 'bg-white/5 hover:bg-white/10 text-zinc-400 border-white/15'
+          }`}
+          title={reperesVisibles ? 'Masquer les repères (stations et rues)' : 'Afficher les repères (stations et rues)'}
+        >
+          <span className="text-sm leading-none" aria-hidden="true">
+            {reperesVisibles ? '👁' : '🚫'}
+          </span>
+          <span>{reperesVisibles ? 'Repères' : 'Masqués'}</span>
         </button>
 
         <button
