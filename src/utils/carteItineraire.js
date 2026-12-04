@@ -102,6 +102,32 @@ export function assurerCouchesReseauFerre(carte, avantCoucheId = undefined) {
       avant
     );
   }
+  if (!carte.getLayer('reseau-ferre-noms')) {
+    carte.addLayer(
+      {
+        id: 'reseau-ferre-noms',
+        type: 'symbol',
+        source: 'reseau-ferre-paris',
+        minzoom: 10.5,
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': 300,
+          'text-field': ['coalesce', ['get', 'ligne'], ['get', 'indice'], ''],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 9.5, 13, 11, 16, 12.5],
+          'text-keep-upright': true,
+          'text-padding': 4
+        },
+        paint: {
+          'text-color': '#ffffff',
+          'text-halo-color': ['coalesce', ['get', 'couleur'], '#0f172a'],
+          'text-halo-width': 2.5,
+          'text-halo-blur': 0.4
+        }
+      },
+      avant
+    );
+  }
 }
 
 // Ajoute les cercles et noms de stations façon plan métro RATP sur la carte 2D
