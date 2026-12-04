@@ -706,7 +706,10 @@ export default function App() {
         onBasculerFiche={() => {
           setFicheVisible(v => {
             const prochain = !v;
-            if (prochain && window.innerWidth < 640) setPlanVisible(false);
+            if (prochain && window.innerWidth < 640) {
+              setPlanVisible(false);
+              setItineraireVisible(false);
+            }
             return prochain;
           });
         }}

@@ -430,8 +430,8 @@ export function PlanCadastral2D({
       aria-label="Plan Métro Paris avec rues 2D"
       className={
         pleinEcran
-          ? 'fixed inset-2.5 sm:inset-5 z-40 glass-panel rounded-2xl p-3 sm:p-4 flex flex-col pointer-events-auto'
-          : 'fixed top-40 sm:top-28 left-2.5 sm:left-3 z-20 glass-panel rounded-2xl p-2 sm:p-2.5 w-56 sm:w-72 pointer-events-auto'
+          ? 'fixed inset-2 sm:inset-5 z-40 glass-panel rounded-2xl p-2.5 sm:p-4 flex flex-col pointer-events-auto max-h-[calc(100dvh-1rem)] sm:max-h-none'
+          : 'fixed top-[7.25rem] sm:top-28 left-2.5 sm:left-3 z-20 glass-panel rounded-2xl p-2 sm:p-2.5 w-[calc(100vw-1.25rem)] sm:w-72 max-h-[calc(100dvh-13rem)] sm:max-h-none overflow-y-auto no-scrollbar pointer-events-auto'
       }
     >
       <div className="flex items-center justify-between gap-1 mb-1.5">

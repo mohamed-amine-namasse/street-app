@@ -28,7 +28,7 @@ export function FicheDetailStation({
       onClick={onFermer}
     >
       <section
-        className="w-full max-w-md glass-panel rounded-2xl p-4 sm:p-5 border border-sky-400/35 shadow-2xl max-h-[85vh] overflow-y-auto ds-scrollbar text-zinc-100"
+        className="w-full max-w-md glass-panel rounded-2xl p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] border border-sky-400/35 shadow-2xl max-h-[85dvh] overflow-y-auto ds-scrollbar text-zinc-100"
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 mb-3">

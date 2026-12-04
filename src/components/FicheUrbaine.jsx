@@ -48,7 +48,7 @@ export function FicheUrbaine({
   return (
     <aside
       aria-label="Réseau de transports Paris"
-      className="panneau-rapport fixed top-40 sm:top-16 left-2.5 sm:left-auto right-2.5 sm:right-3 z-20 sm:w-82 glass-panel rounded-2xl p-3.5 sm:p-4 transition-all duration-300 max-h-[calc(100vh-18.5rem)] sm:max-h-[68vh] overflow-y-auto no-scrollbar pointer-events-auto"
+      className="panneau-rapport fixed top-[7.25rem] sm:top-16 left-2.5 sm:left-auto right-2.5 sm:right-3 z-20 sm:w-82 glass-panel rounded-2xl p-3 sm:p-4 transition-all duration-300 max-h-[calc(100dvh-13rem)] sm:max-h-[68dvh] overflow-y-auto no-scrollbar pointer-events-auto"
     >
       <div className="flex items-start justify-between gap-2 mb-2.5">
         <div>

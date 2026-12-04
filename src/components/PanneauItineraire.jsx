@@ -248,7 +248,7 @@ export function PanneauItineraire({
       aria-label="Calculateur d'itinéraire"
       tabIndex={0}
       onWheel={e => e.stopPropagation()}
-      className="fixed top-40 sm:top-28 left-2.5 sm:left-3 z-30 glass-panel rounded-2xl p-3 w-[calc(100vw-1.25rem)] sm:w-84 max-h-[calc(100vh-18.5rem)] sm:max-h-[calc(100vh-12rem)] overflow-y-auto no-scrollbar touch-pan-y flex flex-col gap-2.5 pointer-events-auto shadow-2xl focus:outline-none"
+      className="fixed top-[7.25rem] sm:top-28 left-2.5 sm:left-3 z-30 glass-panel rounded-2xl p-3 w-[calc(100vw-1.25rem)] sm:w-84 max-h-[calc(100dvh-13rem)] sm:max-h-[calc(100dvh-12rem)] overflow-y-auto no-scrollbar touch-pan-y flex flex-col gap-2.5 pointer-events-auto shadow-2xl focus:outline-none"
     >
       {/* En-tête */}
       <div className="flex items-center justify-between gap-2">

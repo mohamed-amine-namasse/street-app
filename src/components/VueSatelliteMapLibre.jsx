@@ -124,7 +124,8 @@ export function VueSatelliteMapLibre({
         maxBounds: BORNES_PARIS,
         pitch: 55,
         bearing: -15,
-        maxPitch: 85,
+        minPitch: 0,
+        maxPitch: 60,
         renderWorldCopies: false,
         canvasContextAttributes: { antialias: true }
       });
@@ -606,7 +607,7 @@ export function VueSatelliteMapLibre({
       if (dx === 0 && dy === 0) return;
       aPivote = true;
       carte.setBearing(carte.getBearing() + dx * 0.45);
-      const nouveauPitch = Math.max(0, Math.min(85, carte.getPitch() - dy * 0.35));
+      const nouveauPitch = Math.max(0, Math.min(60, carte.getPitch() - dy * 0.35));
       carte.setPitch(nouveauPitch);
     };
 
