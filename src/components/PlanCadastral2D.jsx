@@ -126,7 +126,12 @@ export function PlanCadastral2D({
     return () => document.removeEventListener('click', fermerSiExterieur);
   }, []);
 
-  // Initialisation de la carte 2D plate MapLibre
+  const BORNES_ILE_DE_FRANCE_2D = [
+  [1.15, 47.85],
+  [3.85, 49.5]
+];
+
+// Initialisation de la carte 2D plate MapLibre
   useEffect(() => {
     if (!visible || !conteneurCarteRef.current) return;
 
@@ -136,8 +141,9 @@ export function PlanCadastral2D({
       transformStyle: nettoyerStyleOpenFreeMap,
       center: [geoCible.lon, geoCible.lat],
       zoom: 13.8,
-      minZoom: 0,
+      minZoom: 6,
       maxZoom: 19,
+      maxBounds: BORNES_ILE_DE_FRANCE_2D,
       pitch: 0,
       maxPitch: 0,
       bearing: 0,
@@ -295,7 +301,7 @@ export function PlanCadastral2D({
   useEffect(() => {
     const carte = carteRef.current;
     if (!carte) return;
-    const zoomCible = Math.max(0, Math.min(19, 15.2 + Math.log2(Math.max(0.0001, zoomPlan2D || 1))));
+    const zoomCible = Math.max(6, Math.min(19, 15.2 + Math.log2(Math.max(0.002, zoomPlan2D || 1))));
     carte.easeTo({ zoom: zoomCible, duration: 250 });
   }, [zoomPlan2D]);
 

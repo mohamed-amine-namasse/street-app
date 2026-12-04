@@ -726,7 +726,7 @@ export default function App() {
         thetaCamera={vue2D.theta}
         zoomPlan2D={vue2D.zoom}
         onAjusterZoom2D={facteur => {
-          etatUrbainRef.current.plan2dZoom = Math.max(0.0001, Math.min(8.0, (etatUrbainRef.current.plan2dZoom || 1.0) * facteur));
+          etatUrbainRef.current.plan2dZoom = Math.max(0.002, Math.min(8.0, (etatUrbainRef.current.plan2dZoom || 1.0) * facteur));
           synchroniserVue2D();
         }}
         onReinitialiserZoom2D={() => {
