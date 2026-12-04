@@ -149,3 +149,14 @@ a:focus-visible {
 .offre-clignotante {
   animation: clignoterOffre 0.65s ease-in-out infinite;
 }
+
+.maplibregl-ctrl-top-right {
+  top: 108px !important;
+  z-index: 15;
+}
+
+@media (min-width: 640px) {
+  .maplibregl-ctrl-top-right {
+    top: 64px !important;
+  }
+}
