@@ -11,9 +11,9 @@ Permettre aux usagers des transports en commun, piétons et cyclistes d'Île-de-
 ## 3. APIs choisies
 - **Open Data Île-de-France Mobilités (`data.iledefrance-mobilites.fr`)** : `emplacement-des-gares-idf` et `traces-du-reseau-ferre-idf` (stations, lignes et tracés ferrés d'Île-de-France)
 - **OSRM (`router.project-osrm.org/route/v1`)** : itinéraires réels Marche, Vélo et Voiture
-- **Photon (`photon.komoot.io`)**, **Nominatim (`nominatim.openstreetmap.org`)** et **API Adresse (`api-adresse.data.gouv.fr`)** : géocodage et autocomplétion GPS en Île-de-France
+- **Photon (`photon.komoot.io`)** (autocomplétion GPS principale en Île-de-France), avec **Nominatim (`nominatim.openstreetmap.org`)** et **API Adresse (`api-adresse.data.gouv.fr`)** en *fallback* (secours en cas d'indisponibilité ou de géocodage direct)
 - **API Géo (`geo.api.gouv.fr/communes`)** : contour officiel de la commune active pour filtrer les gares disponibles
-- **Overpass API (`overpass.kumi.systems` / `overpass-api.de`)** : noms des rues et boulevards OpenStreetMap mis en cache dans IndexedDB
+- **Overpass API (`overpass.kumi.systems`, avec `overpass-api.de` en *fallback*)** : noms des rues et boulevards OpenStreetMap mis en cache dans IndexedDB
 - **OpenFreeMap (`tiles.openfreemap.org`)** : fonds cartographiques vectoriels 3D (`liberty`) et 2D (`positron`)
 
 ## 4. Ce que je ne fais pas (périmètre 5 jours)
