@@ -208,9 +208,11 @@ export async function chargerStationsOpenDataParis() {
     const urlGares =
       'https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/emplacement-des-gares-idf/exports/geojson?where=in_bbox(geo_point_2d,48.12,1.44,49.25,3.56)';
     const resGares = await fetch(urlGares);
-
     if (resGares.ok) {
       const jsonGares = await resGares.json();
+      // 1) JSON global brut retourné par l'API IDFM
+      console.log('[IDFM] JSON global (total entrées brutes) :', jsonGares?.features?.[0]);
+
       (jsonGares?.features || []).forEach(feat => {
         const p = feat?.properties || {};
         if (estLigneExclueTer(p)) return;
@@ -219,6 +221,16 @@ export async function chargerStationsOpenDataParis() {
         const lon = Number(p.geo_point_2d?.lon ?? coords?.[0]);
         const indice = p.indice_lig || p.res_com || '';
         if (indice && Number.isFinite(lat) && Number.isFinite(lon)) {
+          // 2) Ciblage d'une station précise dans le flux brut (ex. Châtelet)
+          if (/chatelet|châtelet/i.test(p.nom_zdc || p.nom_gares || '')) {
+            console.log('[IDFM] Entrée brute ciblée (Châtelet) :', {
+              nom: p.nom_zdc || p.nom_gares,
+              mode: p.mode,
+              ligne: indice,
+              lat,
+              lon
+            });
+          }
           enregistrerStation(
             p.nom_zdc || p.nom_gares,
             lat,
@@ -234,6 +246,8 @@ export async function chargerStationsOpenDataParis() {
   }
 
   const resultat = Array.from(parNom.values());
+  // 3) Résultat final fusionné par pôle (ex. toutes les lignes de Châtelet regroupées)
+  console.log('[IDFM] Station fusionnée finale (Châtelet) :', resultat.find(s => /châtelet/i.test(s.nom)));
   if (resultat.length > STATIONS_SOCLE_PARIS.length) {
     cacheStationsMemoire = resultat;
   }

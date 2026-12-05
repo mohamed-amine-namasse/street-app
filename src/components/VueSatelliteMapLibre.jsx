@@ -247,7 +247,7 @@ export function VueSatelliteMapLibre({
         requestInit: src.requestInit,
         queryParams: src.queryParams,
         groundSurface: assetNum === 2275207,
-        maxScreenSpaceError: 4,
+        maxScreenSpaceError: 12,
         anchor: { lng: centre.lon, lat: centre.lat }
       });
       if (onToast) {
@@ -264,7 +264,15 @@ export function VueSatelliteMapLibre({
       basculerExtrusionsStyle(carte, false);
     } catch (err) {
       console.error('[Cesium / Bitruvius]', err);
-      if (onToast) onToast(`⚠️ Erreur Cesium / 3D Tiles : ${err?.message || 'token ou asset invalide'}`);
+      basculerExtrusionsStyle(carte, true);
+      const estQuota429 = /429/.test(String(err?.message || err || ''));
+      if (onToast) {
+        onToast(
+          estQuota429
+            ? '⚠️ Quota Cesium ion dépassé (429) — bâtiments 3D OpenFreeMap conservés'
+            : `⚠️ Erreur Cesium / 3D Tiles : ${err?.message || 'token ou asset invalide'}`
+        );
+      }
     }
   };
 
