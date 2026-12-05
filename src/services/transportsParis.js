@@ -840,7 +840,3 @@ export function calculerItinerairesTransportCommun({ depart, arrivee, stations =
 
   return propositions.sort((a, b) => a.dureeSecondes - b.dureeSecondes);
 }
-
-export function calculerItineraireTransportCommun({ depart, arrivee, stations = [] }) {
-  return calculerItinerairesTransportCommun({ depart, arrivee, stations, maxPropositions: 1 })[0];
-}

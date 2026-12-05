@@ -228,37 +228,6 @@ export default function App() {
   );
 
   // Ajoute les lieux collectés (dédupliqués) dans le quartier et les badges
-  const ajouterLieuxGoogleDansQuartier = useCallback(
-    blocGoogle => {
-      const etat = etatUrbainRef.current;
-      if (!blocGoogle || !etat.lastDistrict) return;
-      const existantsIds = new Set((etat.lastDistrict.buildings || []).map(b => b.id));
-      const garesIds = new Set((etat.lastDistrict.trainStations || []).map(g => g.id));
-      const tramsIds = new Set((etat.lastDistrict.tramStops || []).map(t => t.id));
-      const busIds = new Set((etat.lastDistrict.busStops || []).map(b => b.id));
-      const nouveauxBats = (blocGoogle.buildings || []).filter(b => !existantsIds.has(b.id));
-      const nouvellesGares = (blocGoogle.trainStations || []).filter(g => !garesIds.has(g.id));
-      const nouveauxTrams = (blocGoogle.tramStops || []).filter(t => !tramsIds.has(t.id));
-      const nouveauxBus = (blocGoogle.busStops || []).filter(b => !busIds.has(b.id));
-      if (
-        nouveauxBats.length === 0 &&
-        nouvellesGares.length === 0 &&
-        nouveauxTrams.length === 0 &&
-        nouveauxBus.length === 0
-      ) {
-        return;
-      }
-      fusionnerBlocDansQuartier({
-        ...blocGoogle,
-        buildings: nouveauxBats,
-        trainStations: nouvellesGares,
-        tramStops: nouveauxTrams,
-        busStops: nouveauxBus
-      });
-    },
-    [fusionnerBlocDansQuartier]
-  );
-
   // Charge automatiquement les secteurs adjacents lors du déplacement libre
   const streamerBlocAdjacent = useCallback(async () => {
     const etat = etatUrbainRef.current;
@@ -657,7 +626,6 @@ export default function App() {
             }
             majCameraDepuisSpherique();
           }}
-          onAjouterLieuxGoogle={ajouterLieuxGoogleDansQuartier}
           onToast={afficherToast}
           quartier={quartierCourant}
           itineraireActif={itineraireActif}

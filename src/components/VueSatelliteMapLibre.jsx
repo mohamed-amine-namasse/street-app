@@ -4,7 +4,6 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { getVectorDrape, prepareMapLibre, resolveSource, Tiles3DMeshLayer } from '@bitruvius/sdk-maplibre';
 import { BORNES_PARIS } from '../services/transportsParis.js';
-import { recupererLieuxGooglePlaces } from '../services/apiUrbaine.js';
 import {
   assurerCouchesItineraire,
   assurerCouchesReseauFerre,
@@ -16,9 +15,6 @@ import { deprojeterLocalVersGeo } from '../utils/geometrieGeo.js';
 
 const ENV_CESIUM_TOKEN = (import.meta.env.VITE_CESIUM_ION_TOKEN || '').trim();
 const ENV_CESIUM_ASSET_ID = (import.meta.env.VITE_CESIUM_ASSET_ID || '2275207').trim();
-const ENV_GOOGLE_MAP_TILES_KEY = (import.meta.env.VITE_GOOGLE_MAP_TILES_KEY || '').trim();
-const ENV_GOOGLE_PLACES_KEY = (import.meta.env.VITE_GOOGLE_PLACES_KEY || '').trim();
-const ENV_BITRUVIUS_TILESET_URL = (import.meta.env.VITE_BITRUVIUS_TILESET_URL || '').trim();
 const STYLE_CARTE_OPENFREEMAP = 'https://tiles.openfreemap.org/styles/liberty';
 
 // Vue 3D propulsée par MapLibre GL JS + Cesium ion / Bitruvius SDK (@bitruvius/sdk-maplibre)
@@ -27,7 +23,6 @@ export function VueSatelliteMapLibre({
   cibleVue,
   positionUtilisateurGeo,
   onDeplacerCarte,
-  onAjouterLieuxGoogle,
   onToast,
   quartier = null,
   itineraireActif = null,
@@ -174,12 +169,8 @@ export function VueSatelliteMapLibre({
           padding: 90
         });
 
-        const urlInit = ENV_GOOGLE_MAP_TILES_KEY
-          ? `https://tile.googleapis.com/v1/3dtiles/root.json?key=${encodeURIComponent(ENV_GOOGLE_MAP_TILES_KEY)}`
-          : ENV_BITRUVIUS_TILESET_URL;
-        if (apercu3DVisibleRef.current && (ENV_CESIUM_TOKEN || urlInit)) {
+        if (apercu3DVisibleRef.current && ENV_CESIUM_TOKEN) {
           chargerCoucheBitruvius(carte, {
-            urlTileset: urlInit,
             tokenCesium: ENV_CESIUM_TOKEN,
             assetIdCesium: ENV_CESIUM_ASSET_ID || '2275207',
             centre: derniereCibleEnvoyeRef.current
@@ -239,44 +230,32 @@ export function VueSatelliteMapLibre({
       coucheBitruviusRef.current = null;
     }
 
-    const { urlTileset = '', tokenCesium = '', assetIdCesium = '2275207', centre = geoCentre } = config || {};
-    if (!tokenCesium && !urlTileset) {
+    const { tokenCesium = '', assetIdCesium = '2275207', centre = geoCentre } = config || {};
+    if (!tokenCesium) {
       return;
     }
 
     try {
-      let couche;
-      if (tokenCesium) {
-        const assetNum = parseInt(assetIdCesium, 10) || 2275207;
-        const src = await resolveSource(assetNum, tokenCesium);
-        if (!cartePreteRef.current) return;
-        couche = new Tiles3DMeshLayer({
-          id: 'bitruvius-3d-tiles',
-          url: src.tilesetUrl,
-          json: src.json,
-          baseUrl: src.baseUrl,
-          requestInit: src.requestInit,
-          queryParams: src.queryParams,
-          groundSurface: assetNum === 2275207,
-          maxScreenSpaceError: 4,
-          anchor: { lng: centre.lon, lat: centre.lat }
-        });
-        if (onToast) {
-          onToast(
-            assetNum === 2275207
-              ? '🌍 Cesium ion (Google 3D Tiles) activé'
-              : `🏙️ Cesium ion 3D (Asset #${assetNum}) activé`
-          );
-        }
-      } else {
-        couche = new Tiles3DMeshLayer({
-          id: 'bitruvius-3d-tiles',
-          url: urlTileset,
-          groundSurface: true,
-          maxScreenSpaceError: 4,
-          anchor: { lng: centre.lon, lat: centre.lat }
-        });
-        if (onToast) onToast('🛰️ Couche 3D Tiles activée');
+      const assetNum = parseInt(assetIdCesium, 10) || 2275207;
+      const src = await resolveSource(assetNum, tokenCesium);
+      if (!cartePreteRef.current) return;
+      const couche = new Tiles3DMeshLayer({
+        id: 'bitruvius-3d-tiles',
+        url: src.tilesetUrl,
+        json: src.json,
+        baseUrl: src.baseUrl,
+        requestInit: src.requestInit,
+        queryParams: src.queryParams,
+        groundSurface: assetNum === 2275207,
+        maxScreenSpaceError: 4,
+        anchor: { lng: centre.lon, lat: centre.lat }
+      });
+      if (onToast) {
+        onToast(
+          assetNum === 2275207
+            ? '🌍 Cesium ion (Google 3D Tiles) activé'
+            : `🏙️ Cesium ion 3D (Asset #${assetNum}) activé`
+        );
       }
 
       const avantCouche = carte.getLayer('itineraire-contour') ? 'itineraire-contour' : undefined;
@@ -327,12 +306,8 @@ export function VueSatelliteMapLibre({
 
     basculerExtrusionsStyle(carte, true);
     carte.easeTo({ pitch: 55, duration: 350 });
-    const urlInit = ENV_GOOGLE_MAP_TILES_KEY
-      ? `https://tile.googleapis.com/v1/3dtiles/root.json?key=${encodeURIComponent(ENV_GOOGLE_MAP_TILES_KEY)}`
-      : ENV_BITRUVIUS_TILESET_URL;
-    if ((ENV_CESIUM_TOKEN || urlInit) && !carte.getLayer('bitruvius-3d-tiles')) {
+    if (ENV_CESIUM_TOKEN && !carte.getLayer('bitruvius-3d-tiles')) {
       chargerCoucheBitruvius(carte, {
-        urlTileset: urlInit,
         tokenCesium: ENV_CESIUM_TOKEN,
         assetIdCesium: ENV_CESIUM_ASSET_ID || '2275207',
         centre: derniereCibleEnvoyeRef.current
@@ -568,23 +543,6 @@ useEffect(() => {
     marqueurGpsRef.current.setLngLat([positionUtilisateurGeo.lon, positionUtilisateurGeo.lat]);
   }
 }, [positionUtilisateurGeo]);
-
-// Collecte automatique des lieux Google Maps (Places API New) si une clé est configurée dans .env
-useEffect(() => {
-  const cleEffective = ENV_GOOGLE_PLACES_KEY || ENV_GOOGLE_MAP_TILES_KEY;
-  if (!cleEffective || !origineGeo || !geoCentre || !onAjouterLieuxGoogle) return;
-  let annule = false;
-  const timer = setTimeout(async () => {
-    const bloc = await recupererLieuxGooglePlaces(geoCentre.lat, geoCentre.lon, origineGeo, cleEffective, 450);
-    if (!annule && bloc && (bloc.buildings.length > 0 || bloc.trainStations.length > 0)) {
-      onAjouterLieuxGoogle(bloc);
-    }
-  }, 450);
-  return () => {
-    annule = true;
-    clearTimeout(timer);
-  };
-}, [geoCentre, origineGeo, onAjouterLieuxGoogle]);
 
 // Met à jour l'itinéraire et recadre la vue principale
 useEffect(() => {
