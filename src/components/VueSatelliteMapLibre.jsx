@@ -5,10 +5,8 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { enableVectorDrape, getVectorDrape, prepareMapLibre, resolveSource, Tiles3DMeshLayer } from '@bitruvius/sdk-maplibre';
 import {
   assurerCouchesItineraire,
-  mettreAJourGeometrieItineraire,
   mettreAJourItineraireSurCarte,
-  nettoyerStyleOpenFreeMap,
-  recalerItineraireSurRailsVectoriels
+  nettoyerStyleOpenFreeMap
 } from '../utils/carteItineraire.js';
 import { deprojeterLocalVersGeo } from '../utils/geometrieGeo.js';
 import { chargerRuesZoneIndexedDB, sauvegarderRuesZoneIndexedDB } from '../services/cacheSecteurs.js';
@@ -57,7 +55,6 @@ export function VueSatelliteMapLibre({
   const onDeplacerCarteRef = useRef(onDeplacerCarte);
   const [ruesTuilesVectorielles, setRuesTuilesVectorielles] = useState([]);
   const derniereSignatureRuesRef = useRef('');
-  const derniereSignatureRailRef = useRef('');
 
   useEffect(() => {
     onDeplacerCarteRef.current = onDeplacerCarte;
@@ -225,19 +222,7 @@ export function VueSatelliteMapLibre({
         }
       };
 
-      carte.on('idle', () => {
-        rafraichirRuesVectorielles();
-        if (itineraireActifRef.current) {
-          const recale = recalerItineraireSurRailsVectoriels(carte, itineraireActifRef.current);
-          const feats = recale?.geometrie?.features || [];
-          const sig = feats.map(f => f?.geometry?.coordinates?.length || 0).join(',') + `|${carte.getZoom().toFixed(1)}`;
-          if (sig !== derniereSignatureRailRef.current) {
-            derniereSignatureRailRef.current = sig;
-            mettreAJourGeometrieItineraire(carte, recale);
-            getVectorDrape(carte)?.refresh();
-          }
-        }
-      });
+      carte.on('idle', rafraichirRuesVectorielles);
 
       // Synchronise le déplacement utilisateur sur MapLibre avec App.jsx (voie survolée, Plan 2D, streaming OSM)
       carte.on('moveend', () => {
@@ -682,19 +667,15 @@ export function VueSatelliteMapLibre({
     }
   }, [positionUtilisateurGeo]);
 
-  // Met à jour l'itinéraire (recalé sur les rails vectoriels si disponibles) et recadre la vue principale
+  // Met à jour l'itinéraire et recadre la vue principale
   useEffect(() => {
     itineraireActifRef.current = itineraireActif;
-    derniereSignatureRailRef.current = '';
     const carte = carteRef.current;
     if (!carte || !cartePreteRef.current) return;
     if (itineraireActif) {
       deplacementInterneRef.current = true;
     }
-    const itineraireRecale = itineraireActif
-      ? recalerItineraireSurRailsVectoriels(carte, itineraireActif)
-      : itineraireActif;
-    mettreAJourItineraireSurCarte(carte, itineraireRecale, marqueursItineraireRef, {
+    mettreAJourItineraireSurCarte(carte, itineraireActif, marqueursItineraireRef, {
       recadrer: true,
       padding: 90
     });
