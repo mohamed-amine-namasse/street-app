@@ -11,7 +11,7 @@ Permettre aux usagers des transports en commun d'Île-de-France (Métro, RER / T
 ## 3. APIs choisies
 - **Open Data Île-de-France Mobilités (`data.iledefrance-mobilites.fr`)** : `emplacement-des-gares-idf` et `traces-du-reseau-ferre-idf` (stations, lignes et tracés ferrés d'Île-de-France)
 - **Photon (`photon.komoot.io`)** : autocomplétion GPS principale bornée à l'Île-de-France (`bbox` + `estDansParis`), avec **Nominatim (`nominatim.openstreetmap.org`)** (`viewbox` + `bounded=1`) et **API Adresse (`api-adresse.data.gouv.fr`)** en *fallback*
-- **OSRM (`router.project-osrm.org/route/v1`)** : itinéraires réels Marche, Vélo et Voiture partout dans le monde
+- **OSRM (`router.project-osrm.org/route/v1`)** : itinéraires réels Marche, Vélo et Voiture en Île-de-France
 - **API Géo (`geo.api.gouv.fr/communes`)** : contour officiel de la commune active pour filtrer les gares disponibles
 - **OpenFreeMap (`tiles.openfreemap.org`)** : fonds cartographiques vectoriels 3D (`liberty`) et 2D (`positron`) et noms de rues vectoriels (`transportation_name`) mis en cache dans **IndexedDB**
 - **Cesium ion (`VITE_CESIUM_ION_TOKEN`)** : tuiles 3D photoréalistes Google 3D Tiles (activables/masquables via le bouton `3D / 2D`)

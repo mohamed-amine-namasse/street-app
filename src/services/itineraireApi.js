@@ -192,10 +192,10 @@ export async function calculerItineraires({ depart, arrivee, mode = 'transport',
   if (!depart || !arrivee) {
     throw new Error('Veuillez sélectionner un point de départ et une destination');
   }
+  if (!estDansParis(depart.lat, depart.lon) || !estDansParis(arrivee.lat, arrivee.lon)) {
+    throw new Error("Le calcul d'itinéraire est limité à l'Île-de-France");
+  }
   if (mode === 'transport') {
-    if (!estDansParis(depart.lat, depart.lon) || !estDansParis(arrivee.lat, arrivee.lon)) {
-      throw new Error("Les transports en commun IDFM sont limités à l'Île-de-France");
-    }
     return calculerItinerairesTransportCommun({ depart, arrivee, stations });
   }
 

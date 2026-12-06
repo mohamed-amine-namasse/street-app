@@ -22,7 +22,7 @@ npm run dev
 ## API externe utilisée et fonctionnement
 - APIs et endpoints interrogés :
   - **Open Data Île-de-France Mobilités (IDFM)** : `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/emplacement-des-gares-idf/exports/geojson` et `traces-du-reseau-ferre-idf/exports/geojson` (stations, lignes et tracés ferrés)
-  - **OSRM (Open Source Routing Machine)** : `https://router.project-osrm.org/route/v1/{profil}/{lon1},{lat1};{lon2},{lat2}` (itinéraires réels Marche, Vélo, Voiture avec alternatives partout dans le monde)
+  - **OSRM (Open Source Routing Machine)** : `https://router.project-osrm.org/route/v1/{profil}/{lon1},{lat1};{lon2},{lat2}` (itinéraires réels Marche, Vélo, Voiture avec alternatives en Île-de-France)
   - **Photon (Komoot)** : `https://photon.komoot.io/api/` (autocomplétion GPS principale bornée à l'Île-de-France via `bbox` + `estDansParis` ; *fallback* sur Nominatim)
   - **Nominatim (OpenStreetMap)** : `https://nominatim.openstreetmap.org/search` et `/reverse` (géocodage principal/inverse et *fallback* autocomplétion Île-de-France via `viewbox` + `bounded=1`)
   - **API Adresse (data.gouv.fr)** : `https://api-adresse.data.gouv.fr/search/` (*fallback* géocodage et autocomplétion filtrée sur l'Île-de-France)
