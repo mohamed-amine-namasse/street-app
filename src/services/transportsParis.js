@@ -175,6 +175,7 @@ const STATIONS_SOCLE_PARIS = [
 
 let cacheStationsMemoire = null;
 let cacheTracesMemoire = null;
+const cacheGraphesTraces = new Map();
 
 // Récupère toutes les stations du réseau ferré parisien (Métro, RER, Train, Tramway) depuis Open Data IDFM
 export async function chargerStationsOpenDataParis() {
@@ -569,13 +570,247 @@ function rechercherCheminMultiCorrespondances(depart, arrivee, catalogue, penali
   };
 }
 
+// Construit (et met en cache) le graphe topologique des voies d'une ligne à partir des tracés IDFM
+function obtenirGrapheTraceLigne(ligne) {
+  if (!ligne || !cacheTracesMemoire?.features?.length) return null;
+  const cle = `${ligne.mode}|${ligne.code}`;
+  if (cacheGraphesTraces.has(cle)) return cacheGraphesTraces.get(cle);
+
+  const featuresLigne = cacheTracesMemoire.features.filter(f => {
+    const p = f.properties || {};
+    return (
+      p.mode === ligne.mode &&
+      (p.indice === ligne.code || p.ligne === ligne.code || p.ligne === ligne.libelle)
+    );
+  });
+  if (featuresLigne.length === 0) {
+    cacheGraphesTraces.set(cle, null);
+    return null;
+  }
+
+  const sommets = [];
+  const indexParCle = new Map();
+  const extremites = [];
+
+  const obtenirSommet = (lon, lat, groupeId) => {
+    const clePt = `${Math.round(lon * 1e5)}_${Math.round(lat * 1e5)}`;
+    if (indexParCle.has(clePt)) return indexParCle.get(clePt);
+    const idx = sommets.length;
+    sommets.push({ lon, lat, groupeId, voisins: [] });
+    indexParCle.set(clePt, idx);
+    return idx;
+  };
+
+  const ajouterArete = (a, b, dist) => {
+    if (a === b) return;
+    if (!sommets[a].voisins.some(v => v.idx === b)) {
+      sommets[a].voisins.push({ idx: b, dist });
+    }
+    if (!sommets[b].voisins.some(v => v.idx === a)) {
+      sommets[b].voisins.push({ idx: a, dist });
+    }
+  };
+
+  let groupeId = 0;
+  featuresLigne.forEach(feat => {
+    const geom = feat.geometry;
+    if (!geom) return;
+    const polylignes =
+      geom.type === 'LineString'
+        ? [geom.coordinates]
+        : geom.type === 'MultiLineString'
+          ? geom.coordinates
+          : [];
+    polylignes.forEach(coords => {
+      if (!Array.isArray(coords) || coords.length < 2) return;
+      const gId = groupeId++;
+      let prevIdx = null;
+      let firstIdx = null;
+      coords.forEach(([lon, lat]) => {
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
+        const idx = obtenirSommet(lon, lat, gId);
+        if (firstIdx === null) firstIdx = idx;
+        if (prevIdx !== null && prevIdx !== idx) {
+          const dist = distanceMetresGeo(sommets[prevIdx], sommets[idx]);
+          ajouterArete(prevIdx, idx, dist);
+        }
+        prevIdx = idx;
+      });
+      if (firstIdx !== null) extremites.push(firstIdx);
+      if (prevIdx !== null && prevIdx !== firstIdx) extremites.push(prevIdx);
+    });
+  });
+
+  if (sommets.length < 2) {
+    cacheGraphesTraces.set(cle, null);
+    return null;
+  }
+
+  // Raccorde les extrémités de tronçons proches (< 150 m) pour assurer la continuité aux bifurcations
+  extremites.forEach(idxExt => {
+    const sA = sommets[idxExt];
+    let meilleurIdx = -1;
+    let meilleurDist = 150;
+    for (let i = 0; i < sommets.length; i++) {
+      if (i === idxExt || sommets[i].groupeId === sA.groupeId) continue;
+      const d = distanceMetresGeo(sA, sommets[i]);
+      if (d < meilleurDist) {
+        meilleurDist = d;
+        meilleurIdx = i;
+      }
+    }
+    if (meilleurIdx !== -1) {
+      ajouterArete(idxExt, meilleurIdx, meilleurDist);
+    }
+  });
+
+  const graphe = { sommets };
+  cacheGraphesTraces.set(cle, graphe);
+  return graphe;
+}
+
+// Calcule le chemin réel le long des voies IDFM entre deux stations d'une même ligne
+function tracerCheminSurReseauLigne(stationDep, stationArr, ligne) {
+  const graphe = obtenirGrapheTraceLigne(ligne);
+  if (!graphe) return null;
+  const { sommets } = graphe;
+
+  let idxDep = -1;
+  let distDepMin = 1500;
+  let idxArr = -1;
+  let distArrMin = 1500;
+
+  for (let i = 0; i < sommets.length; i++) {
+    const d1 = distanceMetresGeo(stationDep, sommets[i]);
+    if (d1 < distDepMin) {
+      distDepMin = d1;
+      idxDep = i;
+    }
+    const d2 = distanceMetresGeo(stationArr, sommets[i]);
+    if (d2 < distArrMin) {
+      distArrMin = d2;
+      idxArr = i;
+    }
+  }
+  if (idxDep === -1 || idxArr === -1) return null;
+
+  const dists = new Float64Array(sommets.length).fill(Infinity);
+  const precedents = new Int32Array(sommets.length).fill(-1);
+  const visites = new Uint8Array(sommets.length);
+  dists[idxDep] = 0;
+
+  const tas = [];
+  pousserTas(tas, { idx: idxDep, cout: 0 });
+
+  while (tas.length > 0) {
+    const { idx } = extraireTas(tas);
+    if (visites[idx]) continue;
+    visites[idx] = 1;
+    if (idx === idxArr) break;
+
+    const voisins = sommets[idx].voisins;
+    for (let i = 0; i < voisins.length; i++) {
+      const { idx: vIdx, dist } = voisins[i];
+      if (visites[vIdx]) continue;
+      const nvDist = dists[idx] + dist;
+      if (nvDist < dists[vIdx]) {
+        dists[vIdx] = nvDist;
+        precedents[vIdx] = idx;
+        pousserTas(tas, { idx: vIdx, cout: nvDist });
+      }
+    }
+  }
+
+  if (!Number.isFinite(dists[idxArr])) return null;
+
+  const cheminIndices = [];
+  let cur = idxArr;
+  while (cur !== -1) {
+    cheminIndices.push(cur);
+    if (cur === idxDep) break;
+    cur = precedents[cur];
+  }
+  cheminIndices.reverse();
+
+  const coords = [
+    [stationDep.lon, stationDep.lat],
+    ...cheminIndices.map(i => [sommets[i].lon, sommets[i].lat]),
+    [stationArr.lon, stationArr.lat]
+  ];
+  return {
+    coords,
+    distanceMetres: dists[idxArr] + distDepMin + distArrMin
+  };
+}
+
 // Extrait et trie dans l'ordre du trajet les arrêts intermédiaires d'une ligne entre deux stations
-function extraireArretsIntermediaires(stationDep, stationArr, ligne, catalogue = []) {
+function extraireArretsIntermediaires(stationDep, stationArr, ligne, catalogue = [], traceLigne = null) {
   if (!stationDep || !stationArr || !ligne || !Array.isArray(catalogue) || catalogue.length === 0) {
     return [];
   }
   const kx = 111320 * Math.cos((stationDep.lat * Math.PI) / 180);
   const ky = 111132;
+  const normNom = s => String(s || '').trim().toLowerCase();
+  const nomDep = normNom(stationDep.nom);
+  const nomArr = normNom(stationArr.nom);
+
+  // Si on dispose du tracé réel sur les voies IDFM, on filtre strictement le long de ce tracé
+  if (traceLigne?.coords?.length >= 2) {
+    const pts = traceLigne.coords;
+    const cumul = [0];
+    for (let i = 1; i < pts.length; i++) {
+      const dx = (pts[i][0] - pts[i - 1][0]) * kx;
+      const dy = (pts[i][1] - pts[i - 1][1]) * ky;
+      cumul.push(cumul[i - 1] + Math.hypot(dx, dy));
+    }
+    const totalLen = cumul[cumul.length - 1];
+    if (totalLen > 1) {
+      const vus = new Set([nomDep, nomArr]);
+      const candidats = [];
+      const seuilRail = 450;
+
+      for (let i = 0; i < catalogue.length; i++) {
+        const st = catalogue[i];
+        const nomCle = normNom(st.nom);
+        if (!nomCle || vus.has(nomCle)) continue;
+        const dessertLigne = (st.lignes || []).some(l => l.mode === ligne.mode && l.code === ligne.code);
+        if (!dessertLigne) continue;
+
+        let dMin = Infinity;
+        let sMeilleur = 0;
+        for (let k = 1; k < pts.length; k++) {
+          const ax = (pts[k - 1][0] - stationDep.lon) * kx;
+          const ay = (pts[k - 1][1] - stationDep.lat) * ky;
+          const bx = (pts[k][0] - stationDep.lon) * kx;
+          const by = (pts[k][1] - stationDep.lat) * ky;
+          const sx = (st.lon - stationDep.lon) * kx;
+          const sy = (st.lat - stationDep.lat) * ky;
+          const vx = bx - ax;
+          const vy = by - ay;
+          const segLen2 = vx * vx + vy * vy;
+          const frac = segLen2 > 0 ? Math.max(0, Math.min(1, ((sx - ax) * vx + (sy - ay) * vy) / segLen2)) : 0;
+          const px = ax + frac * vx;
+          const py = ay + frac * vy;
+          const d = Math.hypot(sx - px, sy - py);
+          if (d < dMin) {
+            dMin = d;
+            sMeilleur = cumul[k - 1] + frac * (cumul[k] - cumul[k - 1]);
+          }
+        }
+
+        if (dMin <= seuilRail && sMeilleur > totalLen * 0.01 && sMeilleur < totalLen * 0.99) {
+          vus.add(nomCle);
+          candidats.push({ id: st.id, nom: st.nom, lat: st.lat, lon: st.lon, s: sMeilleur });
+        }
+      }
+
+      if (candidats.length > 0) {
+        candidats.sort((a, b) => a.s - b.s);
+        return candidats.map(({ id, nom, lat, lon }) => ({ id, nom, lat, lon }));
+      }
+    }
+  }
+
   const vx = (stationArr.lon - stationDep.lon) * kx;
   const vy = (stationArr.lat - stationDep.lat) * ky;
   const len2 = vx * vx + vy * vy;
@@ -583,9 +818,6 @@ function extraireArretsIntermediaires(stationDep, stationArr, ligne, catalogue =
   const len = Math.sqrt(len2);
   const seuilPerp = ligne.mode === 'RER / Train' ? 3500 : 1200;
 
-  const normNom = s => String(s || '').trim().toLowerCase();
-  const nomDep = normNom(stationDep.nom);
-  const nomArr = normNom(stationArr.nom);
   const vus = new Set([nomDep, nomArr]);
   const candidats = [];
 
@@ -694,18 +926,21 @@ function construireResultatItineraire(depart, arrivee, chemin, index = 0, catalo
       libelle: seg.ligne.libelle,
       couleur: seg.ligne.couleur
     });
-    const arretsIntermediaires = extraireArretsIntermediaires(seg.de, seg.vers, seg.ligne, catalogue);
+    const traceLigne = tracerCheminSurReseauLigne(seg.de, seg.vers, seg.ligne);
+    const arretsIntermediaires = extraireArretsIntermediaires(seg.de, seg.vers, seg.ligne, catalogue, traceLigne);
     arretsIntermediaires.forEach(a => idsStations.add(a.id));
     const nbArrets = arretsIntermediaires.length > 0 ? arretsIntermediaires.length + 1 : Math.max(1, Math.round(seg.dist / 520));
-    const distSeg = Math.round(seg.dist * 1.12);
+    const distSeg = traceLigne ? Math.round(traceLigne.distanceMetres) : Math.round(seg.dist * 1.12);
     const dureeSeg = Math.max(120, Math.round(distSeg / vitesseModeTransport(seg.ligne.mode)) + 60);
     distanceTotale += distSeg;
 
-    const coordsLigne = [
-      [seg.de.lon, seg.de.lat],
-      ...arretsIntermediaires.map(a => [a.lon, a.lat]),
-      [seg.vers.lon, seg.vers.lat]
-    ];
+    const coordsLigne = traceLigne
+      ? traceLigne.coords
+      : [
+          [seg.de.lon, seg.de.lat],
+          ...arretsIntermediaires.map(a => [a.lon, a.lat]),
+          [seg.vers.lon, seg.vers.lat]
+        ];
 
     features.push({
       type: 'Feature',
