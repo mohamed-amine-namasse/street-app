@@ -5,10 +5,10 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { enableVectorDrape, getVectorDrape, prepareMapLibre, resolveSource, Tiles3DMeshLayer } from '@bitruvius/sdk-maplibre';
 import {
   assurerCouchesItineraire,
-  assurerCouchesReseauFerre,
+  mettreAJourGeometrieItineraire,
   mettreAJourItineraireSurCarte,
-  mettreAJourReseauFerreSurCarte,
-  nettoyerStyleOpenFreeMap
+  nettoyerStyleOpenFreeMap,
+  recalerItineraireSurRailsVectoriels
 } from '../utils/carteItineraire.js';
 import { deprojeterLocalVersGeo } from '../utils/geometrieGeo.js';
 import { chargerRuesZoneIndexedDB, sauvegarderRuesZoneIndexedDB } from '../services/cacheSecteurs.js';
@@ -26,7 +26,6 @@ export function VueSatelliteMapLibre({
   onToast,
   quartier = null,
   itineraireActif = null,
-  tracesReseau = null,
   stationsTransport = [],
   stationSelectionneeId = null,
   onSelectionnerStation,
@@ -51,7 +50,6 @@ export function VueSatelliteMapLibre({
   }, [stationSelectionneeId]);
   const marqueursItineraireRef = useRef({ depart: null, arrivee: null });
   const itineraireActifRef = useRef(itineraireActif);
-  const tracesReseauRef = useRef(tracesReseau);
   const coucheBitruviusRef = useRef(null);
   const cartePreteRef = useRef(false);
   const deplacementInterneRef = useRef(false);
@@ -59,6 +57,7 @@ export function VueSatelliteMapLibre({
   const onDeplacerCarteRef = useRef(onDeplacerCarte);
   const [ruesTuilesVectorielles, setRuesTuilesVectorielles] = useState([]);
   const derniereSignatureRuesRef = useRef('');
+  const derniereSignatureRailRef = useRef('');
 
   useEffect(() => {
     onDeplacerCarteRef.current = onDeplacerCarte;
@@ -226,7 +225,19 @@ export function VueSatelliteMapLibre({
         }
       };
 
-      carte.on('idle', rafraichirRuesVectorielles);
+      carte.on('idle', () => {
+        rafraichirRuesVectorielles();
+        if (itineraireActifRef.current) {
+          const recale = recalerItineraireSurRailsVectoriels(carte, itineraireActifRef.current);
+          const feats = recale?.geometrie?.features || [];
+          const sig = feats.map(f => f?.geometry?.coordinates?.length || 0).join(',') + `|${carte.getZoom().toFixed(1)}`;
+          if (sig !== derniereSignatureRailRef.current) {
+            derniereSignatureRailRef.current = sig;
+            mettreAJourGeometrieItineraire(carte, recale);
+            getVectorDrape(carte)?.refresh();
+          }
+        }
+      });
 
       // Synchronise le déplacement utilisateur sur MapLibre avec App.jsx (voie survolée, Plan 2D, streaming OSM)
       carte.on('moveend', () => {
@@ -251,8 +262,6 @@ export function VueSatelliteMapLibre({
           }
         });
 
-        assurerCouchesReseauFerre(carte);
-        mettreAJourReseauFerreSurCarte(carte, tracesReseauRef.current);
         assurerCouchesItineraire(carte);
         mettreAJourItineraireSurCarte(carte, itineraireActifRef.current, marqueursItineraireRef, {
           recadrer: false,
@@ -348,16 +357,12 @@ export function VueSatelliteMapLibre({
         );
       }
 
-      const avantCouche = carte.getLayer('reseau-ferre-contour')
-        ? 'reseau-ferre-contour'
-        : carte.getLayer('itineraire-contour')
-          ? 'itineraire-contour'
-          : undefined;
+      const avantCouche = carte.getLayer('itineraire-contour') ? 'itineraire-contour' : undefined;
       carte.addLayer(couche, avantCouche);
       coucheBitruviusRef.current = couche;
       basculerExtrusionsStyle(carte, false);
 
-      // Drape les tracés (itinéraire et réseau ferré) directement sur le maillage 3D pour supprimer le décalage en parallaxe
+      // Drape le tracé d'itinéraire directement sur le maillage 3D pour supprimer le décalage en parallaxe
       const existantDrape = getVectorDrape(carte);
       if (existantDrape) {
         existantDrape.addLayer(couche);
@@ -367,7 +372,8 @@ export function VueSatelliteMapLibre({
         enableVectorDrape(carte, {
           layers: [couche],
           hideSourceLayers: true,
-          followIntervalMs: 120
+          followIntervalMs: 50,
+          atlasSize: 4096
         });
       }
     } catch (err) {
@@ -455,14 +461,7 @@ export function VueSatelliteMapLibre({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apercu3DVisible]);
 
-  // Met à jour le tracé des lignes ferrées (Métro / RER / Tram) sur la vue 3D
-  useEffect(() => {
-    tracesReseauRef.current = tracesReseau;
-    const carte = carteRef.current;
-    if (!carte || !cartePreteRef.current) return;
-    mettreAJourReseauFerreSurCarte(carte, tracesReseau);
-    getVectorDrape(carte)?.refresh();
-  }, [tracesReseau]);
+  // Les tracés complets du réseau ferré restent réservés au Plan 2D (seul l'itinéraire actif est affiché en 3D)
 
   // Affiche les pastilles des stations + les noms de boulevards/rues en 3D (si 3D Tiles actif)
   useEffect(() => {
@@ -645,137 +644,141 @@ export function VueSatelliteMapLibre({
       nettoyer();
       marqueursStationsRef.current = [];
     };
-}, [stationsTransport, ruesNommees3D, reperesVisibles]);
+  }, [stationsTransport, ruesNommees3D, reperesVisibles]);
 
-// Fait clignoter la pastille de la station sélectionnée
-useEffect(() => {
-  boutonsStationsRef.current.forEach((btn, id) => {
-    const estSel = id === stationSelectionneeId;
-    const couleur = btn.dataset.couleur || '#38bdf8';
-    btn.className = estSel ? 'offre-clignotante' : '';
-    btn.style.background = estSel ? '#fbbf24' : 'rgba(15,23,42,0.92)';
-    btn.style.color = estSel ? '#0f172a' : '#f8fafc';
-    btn.style.borderColor = estSel ? '#ffffff' : couleur;
-    btn.style.zIndex = estSel ? '10' : '1';
-  });
-}, [stationSelectionneeId]);
+  // Fait clignoter la pastille de la station sélectionnée
+  useEffect(() => {
+    boutonsStationsRef.current.forEach((btn, id) => {
+      const estSel = id === stationSelectionneeId;
+      const couleur = btn.dataset.couleur || '#38bdf8';
+      btn.className = estSel ? 'offre-clignotante' : '';
+      btn.style.background = estSel ? '#fbbf24' : 'rgba(15,23,42,0.92)';
+      btn.style.color = estSel ? '#0f172a' : '#f8fafc';
+      btn.style.borderColor = estSel ? '#ffffff' : couleur;
+      btn.style.zIndex = estSel ? '10' : '1';
+    });
+  }, [stationSelectionneeId]);
 
-// Affiche le marqueur GPS bleu pulsant sur la vue satellite dès que la position utilisateur est connue
-useEffect(() => {
-  const carte = carteRef.current;
-  if (!carte || !positionUtilisateurGeo) return;
+  // Affiche le marqueur GPS bleu pulsant sur la vue satellite dès que la position utilisateur est connue
+  useEffect(() => {
+    const carte = carteRef.current;
+    if (!carte || !positionUtilisateurGeo) return;
 
-  if (!marqueurGpsRef.current) {
-    const el = document.createElement('div');
-    el.style.cssText = 'position:relative;width:18px;height:18px;display:flex;align-items:center;justify-content:center;';
-    const halo = document.createElement('span');
-    halo.style.cssText = 'position:absolute;inset:-8px;border-radius:9999px;background:rgba(59,130,246,0.35);border:1.5px solid rgba(147,197,253,0.8);';
-    const point = document.createElement('span');
-    point.style.cssText = 'width:12px;height:12px;border-radius:9999px;background:#2563eb;border:2.5px solid #ffffff;box-shadow:0 0 10px rgba(37,99,235,0.9);';
-    el.appendChild(halo);
-    el.appendChild(point);
+    if (!marqueurGpsRef.current) {
+      const el = document.createElement('div');
+      el.style.cssText = 'position:relative;width:18px;height:18px;display:flex;align-items:center;justify-content:center;';
+      const halo = document.createElement('span');
+      halo.style.cssText = 'position:absolute;inset:-8px;border-radius:9999px;background:rgba(59,130,246,0.35);border:1.5px solid rgba(147,197,253,0.8);';
+      const point = document.createElement('span');
+      point.style.cssText = 'width:12px;height:12px;border-radius:9999px;background:#2563eb;border:2.5px solid #ffffff;box-shadow:0 0 10px rgba(37,99,235,0.9);';
+      el.appendChild(halo);
+      el.appendChild(point);
 
-    marqueurGpsRef.current = new maplibregl.Marker({ element: el })
-      .setLngLat([positionUtilisateurGeo.lon, positionUtilisateurGeo.lat])
-      .addTo(carte);
-  } else {
-    marqueurGpsRef.current.setLngLat([positionUtilisateurGeo.lon, positionUtilisateurGeo.lat]);
-  }
-}, [positionUtilisateurGeo]);
-
-// Met à jour l'itinéraire et recadre la vue principale
-useEffect(() => {
-  itineraireActifRef.current = itineraireActif;
-  const carte = carteRef.current;
-  if (!carte || !cartePreteRef.current) return;
-  if (itineraireActif) {
-    deplacementInterneRef.current = true;
-  }
-  mettreAJourItineraireSurCarte(carte, itineraireActif, marqueursItineraireRef, {
-    recadrer: true,
-    padding: 90
-  });
-  getVectorDrape(carte)?.refresh();
-}, [itineraireActif]);
-
-// Active ou désactive le mode "Pivoter / Incliner au clic gauche"
-useEffect(() => {
-  modeRotationRef.current = modeRotation;
-  const carte = carteRef.current;
-  if (!carte) return;
-
-  const toile = carte.getCanvas();
-  if (modeRotation) {
-    carte.dragPan.disable();
-    toile.style.cursor = 'grab';
-  } else {
-    carte.dragPan.enable();
-    toile.style.cursor = '';
-    return undefined;
-  }
-
-  let glissementActif = false;
-  let aPivote = false;
-  let dernierX = 0;
-  let dernierY = 0;
-  let idPointeur = null;
-
-  const surAppui = e => {
-    if (!modeRotationRef.current) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    glissementActif = true;
-    aPivote = false;
-    dernierX = e.clientX;
-    dernierY = e.clientY;
-    idPointeur = e.pointerId;
-    toile.setPointerCapture?.(e.pointerId);
-    toile.style.cursor = 'grabbing';
-  };
-
-  const surDeplacement = e => {
-    if (!glissementActif || e.pointerId !== idPointeur) return;
-    const dx = e.clientX - dernierX;
-    const dy = e.clientY - dernierY;
-    dernierX = e.clientX;
-    dernierY = e.clientY;
-    if (dx === 0 && dy === 0) return;
-    aPivote = true;
-    carte.setBearing(carte.getBearing() + dx * 0.45);
-    const nouveauPitch = Math.max(0, Math.min(60, carte.getPitch() - dy * 0.35));
-    carte.setPitch(nouveauPitch);
-  };
-
-  const surRelachement = e => {
-    if (!glissementActif || e.pointerId !== idPointeur) return;
-    glissementActif = false;
-    idPointeur = null;
-    toile.style.cursor = modeRotationRef.current ? 'grab' : '';
-    if (aPivote && onDeplacerCarteRef.current) {
-      const c = carte.getCenter();
-      onDeplacerCarteRef.current(c.lat, c.lng, carte.getBearing());
+      marqueurGpsRef.current = new maplibregl.Marker({ element: el })
+        .setLngLat([positionUtilisateurGeo.lon, positionUtilisateurGeo.lat])
+        .addTo(carte);
+    } else {
+      marqueurGpsRef.current.setLngLat([positionUtilisateurGeo.lon, positionUtilisateurGeo.lat]);
     }
-  };
+  }, [positionUtilisateurGeo]);
 
-  toile.addEventListener('pointerdown', surAppui);
-  toile.addEventListener('pointermove', surDeplacement);
-  toile.addEventListener('pointerup', surRelachement);
-  toile.addEventListener('pointercancel', surRelachement);
+  // Met à jour l'itinéraire (recalé sur les rails vectoriels si disponibles) et recadre la vue principale
+  useEffect(() => {
+    itineraireActifRef.current = itineraireActif;
+    derniereSignatureRailRef.current = '';
+    const carte = carteRef.current;
+    if (!carte || !cartePreteRef.current) return;
+    if (itineraireActif) {
+      deplacementInterneRef.current = true;
+    }
+    const itineraireRecale = itineraireActif
+      ? recalerItineraireSurRailsVectoriels(carte, itineraireActif)
+      : itineraireActif;
+    mettreAJourItineraireSurCarte(carte, itineraireRecale, marqueursItineraireRef, {
+      recadrer: true,
+      padding: 90
+    });
+    getVectorDrape(carte)?.refresh();
+  }, [itineraireActif]);
 
-  return () => {
-    toile.removeEventListener('pointerdown', surAppui);
-    toile.removeEventListener('pointermove', surDeplacement);
-    toile.removeEventListener('pointerup', surRelachement);
-    toile.removeEventListener('pointercancel', surRelachement);
-    toile.style.cursor = '';
-    if (carte.dragPan && !carte.dragPan.isEnabled()) {
+  // Active ou désactive le mode "Pivoter / Incliner au clic gauche"
+  useEffect(() => {
+    modeRotationRef.current = modeRotation;
+    const carte = carteRef.current;
+    if (!carte) return;
+
+    const toile = carte.getCanvas();
+    if (modeRotation) {
+      carte.dragPan.disable();
+      toile.style.cursor = 'grab';
+    } else {
       carte.dragPan.enable();
+      toile.style.cursor = '';
+      return undefined;
     }
-  };
-}, [modeRotation]);
 
-return (
-  <div className="fixed inset-0 z-0 bg-slate-900">
-    <div ref={conteneurRef} className="w-full h-full" />
-  </div>
-);
+    let glissementActif = false;
+    let aPivote = false;
+    let dernierX = 0;
+    let dernierY = 0;
+    let idPointeur = null;
+
+    const surAppui = e => {
+      if (!modeRotationRef.current) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      glissementActif = true;
+      aPivote = false;
+      dernierX = e.clientX;
+      dernierY = e.clientY;
+      idPointeur = e.pointerId;
+      toile.setPointerCapture?.(e.pointerId);
+      toile.style.cursor = 'grabbing';
+    };
+
+    const surDeplacement = e => {
+      if (!glissementActif || e.pointerId !== idPointeur) return;
+      const dx = e.clientX - dernierX;
+      const dy = e.clientY - dernierY;
+      dernierX = e.clientX;
+      dernierY = e.clientY;
+      if (dx === 0 && dy === 0) return;
+      aPivote = true;
+      carte.setBearing(carte.getBearing() + dx * 0.45);
+      const nouveauPitch = Math.max(0, Math.min(60, carte.getPitch() - dy * 0.35));
+      carte.setPitch(nouveauPitch);
+    };
+
+    const surRelachement = e => {
+      if (!glissementActif || e.pointerId !== idPointeur) return;
+      glissementActif = false;
+      idPointeur = null;
+      toile.style.cursor = modeRotationRef.current ? 'grab' : '';
+      if (aPivote && onDeplacerCarteRef.current) {
+        const c = carte.getCenter();
+        onDeplacerCarteRef.current(c.lat, c.lng, carte.getBearing());
+      }
+    };
+
+    toile.addEventListener('pointerdown', surAppui);
+    toile.addEventListener('pointermove', surDeplacement);
+    toile.addEventListener('pointerup', surRelachement);
+    toile.addEventListener('pointercancel', surRelachement);
+
+    return () => {
+      toile.removeEventListener('pointerdown', surAppui);
+      toile.removeEventListener('pointermove', surDeplacement);
+      toile.removeEventListener('pointerup', surRelachement);
+      toile.removeEventListener('pointercancel', surRelachement);
+      toile.style.cursor = '';
+      if (carte.dragPan && !carte.dragPan.isEnabled()) {
+        carte.dragPan.enable();
+      }
+    };
+  }, [modeRotation]);
+
+  return (
+    <div className="fixed inset-0 z-0 bg-slate-900">
+      <div ref={conteneurRef} className="w-full h-full" />
+    </div>
+  );
 }
