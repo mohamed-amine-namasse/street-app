@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { getVectorDrape, prepareMapLibre, resolveSource, Tiles3DMeshLayer } from '@bitruvius/sdk-maplibre';
+import { enableVectorDrape, getVectorDrape, prepareMapLibre, resolveSource, Tiles3DMeshLayer } from '@bitruvius/sdk-maplibre';
 import {
   assurerCouchesItineraire,
   assurerCouchesReseauFerre,
@@ -348,10 +348,28 @@ export function VueSatelliteMapLibre({
         );
       }
 
-      const avantCouche = carte.getLayer('itineraire-contour') ? 'itineraire-contour' : undefined;
+      const avantCouche = carte.getLayer('reseau-ferre-contour')
+        ? 'reseau-ferre-contour'
+        : carte.getLayer('itineraire-contour')
+          ? 'itineraire-contour'
+          : undefined;
       carte.addLayer(couche, avantCouche);
       coucheBitruviusRef.current = couche;
       basculerExtrusionsStyle(carte, false);
+
+      // Drape les tracés (itinéraire et réseau ferré) directement sur le maillage 3D pour supprimer le décalage en parallaxe
+      const existantDrape = getVectorDrape(carte);
+      if (existantDrape) {
+        existantDrape.addLayer(couche);
+        existantDrape.setEnabled(true);
+        existantDrape.refresh();
+      } else {
+        enableVectorDrape(carte, {
+          layers: [couche],
+          hideSourceLayers: true,
+          followIntervalMs: 120
+        });
+      }
     } catch (err) {
       console.error('[Cesium / Bitruvius]', err);
       basculerExtrusionsStyle(carte, true);
@@ -411,6 +429,11 @@ export function VueSatelliteMapLibre({
     if (!carte || !cartePreteRef.current) return;
 
     if (!apercu3DVisible) {
+      const drape = getVectorDrape(carte);
+      if (drape && coucheBitruviusRef.current) {
+        drape.removeLayer(coucheBitruviusRef.current);
+        drape.setEnabled(false);
+      }
       if (carte.getLayer('bitruvius-3d-tiles')) {
         carte.removeLayer('bitruvius-3d-tiles');
         coucheBitruviusRef.current = null;
