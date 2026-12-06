@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { getVectorDrape, prepareMapLibre, resolveSource, Tiles3DMeshLayer } from '@bitruvius/sdk-maplibre';
-import { BORNES_PARIS } from '../services/transportsParis.js';
 import {
   assurerCouchesItineraire,
   assurerCouchesReseauFerre,
@@ -12,6 +11,7 @@ import {
   nettoyerStyleOpenFreeMap
 } from '../utils/carteItineraire.js';
 import { deprojeterLocalVersGeo } from '../utils/geometrieGeo.js';
+import { chargerRuesZoneIndexedDB, sauvegarderRuesZoneIndexedDB } from '../services/cacheSecteurs.js';
 
 const ENV_CESIUM_TOKEN = (import.meta.env.VITE_CESIUM_ION_TOKEN || '').trim();
 const ENV_CESIUM_ASSET_ID = (import.meta.env.VITE_CESIUM_ASSET_ID || '2275207').trim();
@@ -57,6 +57,8 @@ export function VueSatelliteMapLibre({
   const deplacementInterneRef = useRef(false);
   const derniereCibleEnvoyeRef = useRef({ lat: 48.873, lon: 2.332 });
   const onDeplacerCarteRef = useRef(onDeplacerCarte);
+  const [ruesTuilesVectorielles, setRuesTuilesVectorielles] = useState([]);
+  const derniereSignatureRuesRef = useRef('');
 
   useEffect(() => {
     onDeplacerCarteRef.current = onDeplacerCarte;
@@ -70,38 +72,47 @@ export function VueSatelliteMapLibre({
     return origineGeo;
   }, [origineGeo, cibleVue]);
 
-  // Extrait jusqu'à 18 boulevards, avenues et rues nommés autour de la caméra (affichés si 3D Tiles couvre la carte)
+  // Extrait jusqu'à 18 boulevards, avenues et rues nommés autour de la caméra (tuiles vectorielles OpenFreeMap + quartier OSM)
   const ruesNommees3D = useMemo(() => {
-    if (!quartier || !Array.isArray(quartier.roads) || !origineGeo) return [];
-    const cx = cibleVue?.x || 0;
-    const cz = cibleVue?.z || 0;
     const parNom = new Map();
-    for (let i = 0; i < quartier.roads.length; i++) {
-      const r = quartier.roads[i];
-      const nom = String(r?.name || '').trim();
-      if (!nom || nom.length < 3 || !Array.isArray(r.pts) || r.pts.length < 2) continue;
-      const mid = r.pts[Math.floor(r.pts.length / 2)];
-      if (!Array.isArray(mid) || mid.length < 2) continue;
-      const dist = Math.hypot(mid[0] - cx, mid[1] - cz);
-      if (dist > 360) continue;
-      const cle = nom.toLowerCase();
-      const existant = parNom.get(cle);
-      if (!existant || dist < existant.dist) {
-        const geo = deprojeterLocalVersGeo(mid[0], mid[1], origineGeo);
-        parNom.set(cle, {
-          id: `rue-3d-${cle}`,
-          label: nom,
-          lat: geo.lat,
-          lon: geo.lon,
-          isMain: Boolean(r.isMain),
-          dist
-        });
+
+    for (let i = 0; i < ruesTuilesVectorielles.length; i++) {
+      const r = ruesTuilesVectorielles[i];
+      const cle = r.label.toLowerCase();
+      if (!parNom.has(cle)) parNom.set(cle, r);
+    }
+
+    if (quartier && Array.isArray(quartier.roads) && origineGeo) {
+      const cx = cibleVue?.x || 0;
+      const cz = cibleVue?.z || 0;
+      for (let i = 0; i < quartier.roads.length; i++) {
+        const r = quartier.roads[i];
+        const nom = String(r?.name || '').trim();
+        if (!nom || nom.length < 3 || !Array.isArray(r.pts) || r.pts.length < 2) continue;
+        const mid = r.pts[Math.floor(r.pts.length / 2)];
+        if (!Array.isArray(mid) || mid.length < 2) continue;
+        const dist = Math.hypot(mid[0] - cx, mid[1] - cz);
+        if (dist > 360) continue;
+        const cle = nom.toLowerCase();
+        const existant = parNom.get(cle);
+        if (!existant || dist < existant.dist) {
+          const geo = deprojeterLocalVersGeo(mid[0], mid[1], origineGeo);
+          parNom.set(cle, {
+            id: `rue-3d-${cle}`,
+            label: nom,
+            lat: geo.lat,
+            lon: geo.lon,
+            isMain: Boolean(r.isMain),
+            dist
+          });
+        }
       }
     }
+
     return Array.from(parNom.values())
       .sort((a, b) => (a.isMain === b.isMain ? a.dist - b.dist : a.isMain ? -1 : 1))
       .slice(0, 18);
-  }, [quartier, origineGeo, cibleVue]);
+  }, [ruesTuilesVectorielles, quartier, origineGeo, cibleVue]);
 
   // Initialisation de la carte MapLibre GL JS (vue 3D + repères + Cesium ion)
   useEffect(() => {
@@ -118,8 +129,7 @@ export function VueSatelliteMapLibre({
         transformStyle: nettoyerStyleOpenFreeMap,
         center: [geoCentre.lon, geoCentre.lat],
         zoom: 16.2,
-        minZoom: 11.5,
-        maxBounds: BORNES_PARIS,
+        minZoom: 2,
         pitch: 55,
         bearing: -15,
         minPitch: 0,
@@ -137,6 +147,86 @@ export function VueSatelliteMapLibre({
       });
 
       carte.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+
+      // Synchronise les rues visibles depuis les tuiles vectorielles OpenFreeMap (fonctionne partout sur Terre)
+      const rafraichirRuesVectorielles = () => {
+        if (annule || !cartePreteRef.current || carte.getZoom() < 14) {
+          if (derniereSignatureRuesRef.current !== '') {
+            derniereSignatureRuesRef.current = '';
+            setRuesTuilesVectorielles([]);
+          }
+          return;
+        }
+        try {
+          const style = carte.getStyle();
+          const nomSource = Object.keys(style?.sources || {}).find(k => style.sources[k]?.type === 'vector');
+          if (!nomSource) return;
+          const features = carte.querySourceFeatures(nomSource, { sourceLayer: 'transportation_name' }) || [];
+          const centre = carte.getCenter();
+          const cosLat = Math.max(0.2, Math.cos((centre.lat * Math.PI) / 180));
+          const parNom = new Map();
+
+          for (let i = 0; i < features.length; i++) {
+            const f = features[i];
+            const p = f?.properties || {};
+            const nom = String(p['name:fr'] || p.name || p['name:latin'] || '').trim();
+            if (!nom || nom.length < 3) continue;
+            const geom = f.geometry;
+            if (!geom) continue;
+            let coord = null;
+            if (geom.type === 'Point') {
+              coord = geom.coordinates;
+            } else if (geom.type === 'LineString' && geom.coordinates?.length > 0) {
+              coord = geom.coordinates[Math.floor(geom.coordinates.length / 2)];
+            } else if (geom.type === 'MultiLineString' && geom.coordinates?.[0]?.length > 0) {
+              const seg = geom.coordinates[0];
+              coord = seg[Math.floor(seg.length / 2)];
+            }
+            if (!coord || coord.length < 2) continue;
+            const [lon, lat] = coord;
+            const distM = Math.hypot((lon - centre.lng) * cosLat * 111320, (lat - centre.lat) * 111132);
+            if (distM > 520) continue;
+            const cle = nom.toLowerCase();
+            const isMain = ['trunk', 'primary', 'secondary', 'tertiary'].includes(p.class);
+            const existant = parNom.get(cle);
+            if (!existant || distM < existant.dist) {
+              parNom.set(cle, { id: `vec-${cle}`, label: nom, lat, lon, isMain, dist: distM });
+            }
+          }
+
+          const selection = Array.from(parNom.values())
+            .sort((a, b) => (a.isMain === b.isMain ? a.dist - b.dist : a.isMain ? -1 : 1))
+            .slice(0, 18);
+          if (selection.length > 0) {
+            sauvegarderRuesZoneIndexedDB(centre.lat, centre.lng, selection);
+            const signature = selection.map(r => r.id).join('|');
+            if (signature !== derniereSignatureRuesRef.current) {
+              derniereSignatureRuesRef.current = signature;
+              setRuesTuilesVectorielles(selection);
+            }
+          } else {
+            chargerRuesZoneIndexedDB(centre.lat, centre.lng).then(ruesCache => {
+              if (!annule && ruesCache && ruesCache.length > 0) {
+                const sig = ruesCache.map(r => r.id).join('|');
+                if (sig !== derniereSignatureRuesRef.current) {
+                  derniereSignatureRuesRef.current = sig;
+                  setRuesTuilesVectorielles(ruesCache);
+                }
+              }
+            });
+          }
+        } catch {
+          /* repli sur IndexedDB si la source vectorielle échoue */
+          const c = carte.getCenter();
+          chargerRuesZoneIndexedDB(c.lat, c.lng).then(ruesCache => {
+            if (!annule && ruesCache && ruesCache.length > 0) {
+              setRuesTuilesVectorielles(ruesCache);
+            }
+          });
+        }
+      };
+
+      carte.on('idle', rafraichirRuesVectorielles);
 
       // Synchronise le déplacement utilisateur sur MapLibre avec App.jsx (voie survolée, Plan 2D, streaming OSM)
       carte.on('moveend', () => {
@@ -275,6 +365,24 @@ export function VueSatelliteMapLibre({
       }
     }
   };
+
+  // Précharge immédiatement les rues en cache IndexedDB lors d'un déplacement vers un autre secteur
+  useEffect(() => {
+    if (!geoCentre) return undefined;
+    let annule = false;
+    chargerRuesZoneIndexedDB(geoCentre.lat, geoCentre.lon).then(ruesCache => {
+      if (!annule && ruesCache && ruesCache.length > 0) {
+        const sig = ruesCache.map(r => r.id).join('|');
+        if (sig !== derniereSignatureRuesRef.current) {
+          derniereSignatureRuesRef.current = sig;
+          setRuesTuilesVectorielles(ruesCache);
+        }
+      }
+    });
+    return () => {
+      annule = true;
+    };
+  }, [geoCentre]);
 
   // Synchronise la caméra MapLibre lors d'un changement externe (recherche, clic badge, Plan 2D, GPS)
   useEffect(() => {

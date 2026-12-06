@@ -83,3 +83,44 @@ export async function chargerSecteurIndexedDB(requeteOuCle) {
     return null;
   }
 }
+
+function cleZoneRues(lat, lon) {
+  return `__rues_${Math.round(lat * 200)}_${Math.round(lon * 200)}`;
+}
+
+// Sauvegarde dans IndexedDB les noms de rues visibles autour d'une zone géographique (~500 m)
+export async function sauvegarderRuesZoneIndexedDB(lat, lon, rues) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Array.isArray(rues) || rues.length === 0) return;
+  try {
+    const db = await ouvrirBdd();
+    const cle = cleZoneRues(lat, lon);
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(NOM_STORE, 'readwrite');
+      tx.objectStore(NOM_STORE).put({ cle, rues, horodatage: Date.now() });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    /* ignore si stockage privé / quota plein */
+  }
+}
+
+// Charge depuis IndexedDB les rues déjà mémorisées autour d'une zone géographique
+export async function chargerRuesZoneIndexedDB(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  try {
+    const db = await ouvrirBdd();
+    const cle = cleZoneRues(lat, lon);
+    const resultat = await new Promise((resolve, reject) => {
+      const tx = db.transaction(NOM_STORE, 'readonly');
+      const req = tx.objectStore(NOM_STORE).get(cle);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return Array.isArray(resultat?.rues) ? resultat.rues : null;
+  } catch {
+    return null;
+  }
+}

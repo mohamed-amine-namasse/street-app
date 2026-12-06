@@ -1,13 +1,11 @@
-// Service de calcul d'itinéraire multimodal (Transports IDFM, Marche, Vélo, Voiture) et autocomplétion
+// Service de calcul d'itinéraire multimodal (Transports IDFM, Marche, Vélo, Voiture) et autocomplétion Île-de-France
 import {
   BORNES_PARIS,
+  CENTRE_PARIS,
   calculerItinerairesTransportCommun,
   estDansParis,
   obtenirStationsInitialesParis
 } from './transportsParis.js';
-
-const BBOX_IDF = `${BORNES_PARIS[0][0]},${BORNES_PARIS[0][1]},${BORNES_PARIS[1][0]},${BORNES_PARIS[1][1]}`;
-const VIEWBOX_NOMINATIM_IDF = `${BORNES_PARIS[0][0]},${BORNES_PARIS[1][1]},${BORNES_PARIS[1][0]},${BORNES_PARIS[0][1]}`;
 
 // Formate une distance en mètres ou kilomètres pour l'affichage
 export function formaterDistance(metres) {
@@ -50,48 +48,19 @@ export async function suggererAdresses(requete, biaisGeo = null, stationsConnues
     }));
 
   const texte = texteBrut;
-  const latBiais = typeof biaisGeo?.lat === 'number' ? biaisGeo.lat : 48.8584;
-  const lonBiais = typeof biaisGeo?.lon === 'number' ? biaisGeo.lon : 2.347;
+  const [[minLon, minLat], [maxLon, maxLat]] = BORNES_PARIS;
+  const biaisValide =
+    typeof biaisGeo?.lat === 'number' &&
+    typeof biaisGeo?.lon === 'number' &&
+    estDansParis(biaisGeo.lat, biaisGeo.lon)
+      ? biaisGeo
+      : CENTRE_PARIS;
+  const biaisCoords = `&lat=${biaisValide.lat}&lon=${biaisValide.lon}`;
 
-  // 1. API Adresse officielle (data.gouv.fr) — rapide, CORS ouvert et fiable en production
-  const interrogerBanIdf = async (qBan, limite) => {
-    const res = await fetch(
-      `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(qBan)}&limit=${limite}&autocomplete=1&lat=${latBiais}&lon=${lonBiais}`,
-      { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined }
-    );
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data?.features || [])
-      .map((f, idx) => {
-        const p = f.properties || {};
-        const [lon, lat] = f.geometry?.coordinates || [0, 0];
-        const sousTitre = [p.postcode, p.city || p.municipality].filter(Boolean).join(' ') || p.context || '';
-        return {
-          id: `ban-${p.id || idx}`,
-          libelle: p.name || p.label || qBan,
-          sousTitre,
-          lat: Number(lat),
-          lon: Number(lon)
-        };
-      })
-      .filter(s => estDansParis(s.lat, s.lon));
-  };
-
-  try {
-    let adressesBan = await interrogerBanIdf(texte, 15);
-    if (adressesBan.length === 0 && !/\bparis\b/i.test(texte)) {
-      adressesBan = await interrogerBanIdf(`${texte} Paris`, 10);
-    }
-    if (adressesBan.length > 0) {
-      return [...correspondancesStations, ...adressesBan].slice(0, 8);
-    }
-  } catch {
-    /* repli sur Photon */
-  }
-
+  // 1. Photon (Komoot) — limité à l'Île-de-France via bbox
   try {
     const res = await fetch(
-      `https://photon.komoot.io/api/?q=${encodeURIComponent(texte)}&limit=5&lang=fr&bbox=${BBOX_IDF}&lat=${latBiais}&lon=${lonBiais}`,
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(texte)}&limit=6&lang=fr&bbox=${minLon},${minLat},${maxLon},${maxLat}${biaisCoords}`,
       { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined }
     );
     if (res.ok) {
@@ -102,46 +71,82 @@ export async function suggererAdresses(requete, biaisGeo = null, stationsConnues
           const p = f.properties || {};
           const [lon, lat] = f.geometry?.coordinates || [0, 0];
           const rueOuNom = [p.housenumber, p.street].filter(Boolean).join(' ') || p.name || texte;
-          const villePays = [p.city || p.town || p.village, p.country].filter(Boolean).join(', ');
+          const ville = [p.postcode, p.city || p.town || p.village || p.state].filter(Boolean).join(' ');
           return {
             id: `photon-${p.osm_id || idx}`,
             libelle: rueOuNom,
-            sousTitre: villePays,
+            sousTitre: ville,
             lat: Number(lat),
             lon: Number(lon)
           };
         })
         .filter(s => estDansParis(s.lat, s.lon));
       if (adressesIdf.length > 0) {
-        return [...correspondancesStations, ...adressesIdf].slice(0, 6);
+        return [...correspondancesStations, ...adressesIdf].slice(0, 8);
       }
     }
   } catch {
     /* repli sur Nominatim */
   }
 
+  // 2. Repli Nominatim (OpenStreetMap) — limité à l'Île-de-France via viewbox + bounded=1
   try {
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&viewbox=${VIEWBOX_NOMINATIM_IDF}&bounded=1&q=${encodeURIComponent(texte)}`,
-      { headers: { 'Accept-Language': 'fr' } }
+      `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&viewbox=${minLon},${maxLat},${maxLon},${minLat}&bounded=1&q=${encodeURIComponent(texte)}`,
+      {
+        headers: { 'Accept-Language': 'fr' },
+        signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
+      }
     );
     if (res.ok) {
       const arr = await res.json();
-      const adressesIdf = (arr || [])
+      const adressesNom = (arr || [])
         .map((item, idx) => {
           const addr = item.address || {};
           const rue = addr.road || addr.pedestrian || item.name || texte;
-          const ville = addr.city || addr.town || addr.village || addr.municipality || '';
+          const ville = addr.city || addr.town || addr.village || addr.municipality || addr.state || '';
           return {
             id: `nom-${item.place_id || idx}`,
             libelle: rue,
-            sousTitre: [ville, addr.country].filter(Boolean).join(', ') || item.display_name,
+            sousTitre: [addr.postcode, ville].filter(Boolean).join(' ') || item.display_name,
             lat: parseFloat(item.lat),
             lon: parseFloat(item.lon)
           };
         })
         .filter(s => estDansParis(s.lat, s.lon));
-      return [...correspondancesStations, ...adressesIdf].slice(0, 6);
+      if (adressesNom.length > 0) {
+        return [...correspondancesStations, ...adressesNom].slice(0, 8);
+      }
+    }
+  } catch {
+    /* repli sur API Adresse (France) */
+  }
+
+  // 3. Repli API Adresse (data.gouv.fr) filtré sur l'Île-de-France
+  try {
+    const res = await fetch(
+      `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(texte)}&limit=8&autocomplete=1${biaisCoords}`,
+      { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const adressesBan = (data?.features || [])
+        .map((f, idx) => {
+          const p = f.properties || {};
+          const [lon, lat] = f.geometry?.coordinates || [0, 0];
+          const sousTitre = [p.postcode, p.city || p.municipality].filter(Boolean).join(' ') || p.context || '';
+          return {
+            id: `ban-${p.id || idx}`,
+            libelle: p.name || p.label || texte,
+            sousTitre,
+            lat: Number(lat),
+            lon: Number(lon)
+          };
+        })
+        .filter(s => estDansParis(s.lat, s.lon));
+      if (adressesBan.length > 0) {
+        return [...correspondancesStations, ...adressesBan].slice(0, 8);
+      }
     }
   } catch {
     return correspondancesStations;
@@ -187,11 +192,10 @@ export async function calculerItineraires({ depart, arrivee, mode = 'transport',
   if (!depart || !arrivee) {
     throw new Error('Veuillez sélectionner un point de départ et une destination');
   }
-  if (!estDansParis(depart.lat, depart.lon) || !estDansParis(arrivee.lat, arrivee.lon)) {
-    throw new Error("Itinéraires limités à l'Île-de-France uniquement");
-  }
-
   if (mode === 'transport') {
+    if (!estDansParis(depart.lat, depart.lon) || !estDansParis(arrivee.lat, arrivee.lon)) {
+      throw new Error("Les transports en commun IDFM sont limités à l'Île-de-France");
+    }
     return calculerItinerairesTransportCommun({ depart, arrivee, stations });
   }
 

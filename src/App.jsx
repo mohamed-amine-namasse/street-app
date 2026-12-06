@@ -23,20 +23,17 @@ import {
   sauvegarderSecteurIndexedDB
 } from './services/cacheSecteurs.js';
 import {
-  cacheBlocsOsm,
   creerQuartierVideNeutre,
   estPointDansContourGeo,
   geocoderAdresse,
   geocoderInverseCoords,
-  recupererContourCommune,
-  recupererQuartierOSM
+  recupererContourCommune
 } from './services/apiUrbaine.js';
 import {
   deprojeterLocalVersGeo,
   distanceGeoMetres,
   etiqueterElementsParCommune,
   projeterGeoVersLocal,
-  reclasserElementsParCommune,
   trouverCommuneDansPolygones
 } from './utils/geometrieGeo.js';
 
@@ -87,10 +84,6 @@ export default function App() {
   const [origineGeo, setOrigineGeo] = useState(CENTRE_PARIS);
   const [positionUtilisateurGeo, setPositionUtilisateurGeo] = useState(null);
   const [planVisible, setPlanVisible] = useState(false);
-  const planVisibleRef = useRef(planVisible);
-  useEffect(() => {
-    planVisibleRef.current = planVisible;
-  }, [planVisible]);
   const [ficheVisible, setFicheVisible] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
   const [itineraireVisible, setItineraireVisible] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
   const [itineraireActif, setItineraireActif] = useState(null);
@@ -195,108 +188,19 @@ export default function App() {
     }
   }, []);
 
-  // Fusionne un nouveau bloc dans le quartier courant
-  const fusionnerBlocDansQuartier = useCallback(
-    nouveauBloc => {
-      const etat = etatUrbainRef.current;
-      if (!nouveauBloc || !etat.lastDistrict) return;
-      const fusionne = etat.lastDistrict;
-      fusionne.buildings.push(...(nouveauBloc.buildings || []));
-      fusionne.roads.push(...(nouveauBloc.roads || []));
-      fusionne.tramTracks.push(...(nouveauBloc.tramTracks || []));
-      fusionne.tramStops.push(...(nouveauBloc.tramStops || []));
-      fusionne.busStops.push(...(nouveauBloc.busStops || []));
-      if (nouveauBloc.trainStations) fusionne.trainStations = (fusionne.trainStations || []).concat(nouveauBloc.trainStations);
-      if (nouveauBloc.airports) fusionne.airports = (fusionne.airports || []).concat(nouveauBloc.airports);
-      if (nouveauBloc.runways) fusionne.runways = (fusionne.runways || []).concat(nouveauBloc.runways);
-      fusionne.trees.push(...(nouveauBloc.trees || []));
-      if (nouveauBloc.mountains) fusionne.mountains = (fusionne.mountains || []).concat(nouveauBloc.mountains);
-      if (nouveauBloc.ridges) fusionne.ridges = (fusionne.ridges || []).concat(nouveauBloc.ridges);
-      if (nouveauBloc.tunnels) fusionne.tunnels = (fusionne.tunnels || []).concat(nouveauBloc.tunnels);
-      if (nouveauBloc.waterPolygons) fusionne.waterPolygons = (fusionne.waterPolygons || []).concat(nouveauBloc.waterPolygons);
-      if (nouveauBloc.coastlines) fusionne.coastlines = (fusionne.coastlines || []).concat(nouveauBloc.coastlines);
-      if (nouveauBloc.communePolygons?.length > 0) {
-        fusionne.communePolygons = (fusionne.communePolygons || []).concat(nouveauBloc.communePolygons);
-        reclasserElementsParCommune(fusionne, etat.activeCommuneName || etat.lastStyleData?.locationStyle || '');
-      }
-
-      synchroniserStatsTypologieQuartier(fusionne);
-      setQuartierCourant({ ...fusionne });
-      synchroniserVue2D();
-    },
-    [synchroniserVue2D]
-  );
-
-  // Ajoute les lieux collectés (dédupliqués) dans le quartier et les badges
-  // Charge automatiquement les secteurs adjacents lors du déplacement libre
-  const streamerBlocAdjacent = useCallback(async () => {
-    const etat = etatUrbainRef.current;
-    if (etat.isPanning2D || etat.isStreamingChunk || etat.isGeneratingWholeCity || !etat.lastDistrict || etat.loadedCenters.length === 0) {
-      return;
-    }
-
-    const cible = cibleRef.current;
-    let distMin = Infinity;
-    for (const c of etat.loadedCenters) {
-      const d = Math.hypot(cible.x - c.x, cible.z - c.z);
-      if (d < distMin) distMin = d;
-    }
-    if (distMin < 42) return;
-
-    const jetonStream = etat.cityGenToken;
-    const origineStream = { ...etat.originGeo };
-    etat.isStreamingChunk = true;
-    const centreX = cible.x;
-    const centreZ = cible.z;
-    const geoBloc = deprojeterLocalVersGeo(centreX, centreZ, origineStream);
-
-    try {
-      const nouveauBloc = await recupererQuartierOSM(geoBloc.lat, geoBloc.lon, etat.activeStreetName, origineStream, 155, null, etat);
-      if (jetonStream !== etat.cityGenToken) return;
-      if (nouveauBloc && etat.lastDistrict) {
-        const polyCommune = trouverCommuneDansPolygones(centreX, centreZ, [
-          ...(etat.lastDistrict.communePolygons || []),
-          ...(nouveauBloc.communePolygons || [])
-        ]);
-        const communeBloc =
-          polyCommune ||
-          (await geocoderInverseCoords(geoBloc.lat, geoBloc.lon))?.city ||
-          etat.activeCommuneName ||
-          etat.lastStyleData?.locationStyle ||
-          '';
-        etiqueterElementsParCommune(nouveauBloc, communeBloc, nouveauBloc.communePolygons, etat.lastDistrict.communePolygons);
-        etat.loadedCenters.push({ x: centreX, z: centreZ });
-        fusionnerBlocDansQuartier(nouveauBloc);
-      }
-    } catch {
-      /* erreur réseau ignorée lors du streaming */
-    } finally {
-      setTimeout(() => {
-        if (jetonStream === etat.cityGenToken) etat.isStreamingChunk = false;
-      }, 900);
-    }
-  }, [fusionnerBlocDansQuartier]);
-
-  // Synchronise la vue 2D et déclenche le streaming de secteur adjacent
-  const majCameraDepuisSpherique = useCallback(
-    (ignorerStream = false) => {
-      const sph = spheriqueRef.current;
-      sph.phi = Math.max(0.22, Math.min(1.42, sph.phi));
-      sph.radius = Math.max(14, Math.min(240, sph.radius));
-      synchroniserVue2D();
-      if (!ignorerStream && !etatUrbainRef.current.isPanning2D && planVisibleRef.current) {
-        streamerBlocAdjacent();
-      }
-    },
-    [streamerBlocAdjacent, synchroniserVue2D]
-  );
+  // Synchronise la vue 2D avec la caméra courante
+  const majCameraDepuisSpherique = useCallback(() => {
+    const sph = spheriqueRef.current;
+    sph.phi = Math.max(0.22, Math.min(1.42, sph.phi));
+    sph.radius = Math.max(14, Math.min(240, sph.radius));
+    synchroniserVue2D();
+  }, [synchroniserVue2D]);
 
   // Restaure un secteur déjà sauvegardé dans IndexedDB sans relancer les APIs
   const restaurerSecteurDepuisCache = useCallback(
     cache => {
       if (!cache || !cache.originGeo || !cache.district) return false;
       const etat = etatUrbainRef.current;
-      cacheBlocsOsm.clear();
       etat.originGeo = cache.originGeo;
       etat.currentCenterGeo = cache.originGeo;
       etat.loadedCenters = Array.isArray(cache.loadedCenters) && cache.loadedCenters.length > 0 ? cache.loadedCenters : [{ x: 0, z: 0 }];
@@ -368,11 +272,8 @@ export default function App() {
 
   // Centre la caméra sur des coordonnées GPS validées et met à jour l'en-tête actif
   const centrerSurLieuGeo = useCallback(
-    (lat, lon, nomLieu, commune = 'Île-de-France') => {
-      if (!estDansParis(lat, lon)) {
-        afficherToast("🗼 Carte limitée à l'Île-de-France");
-        return false;
-      }
+    (lat, lon, nomLieu, commune = 'Monde') => {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
       const orig = etatUrbainRef.current.originGeo || CENTRE_PARIS;
       const [nx, nz] = projeterGeoVersLocal(lat, lon, orig);
       cibleRef.current.set(nx, 1.5, nz);
