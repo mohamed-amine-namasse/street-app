@@ -337,7 +337,7 @@ export function VueSatelliteMapLibre({
         requestInit: src.requestInit,
         queryParams: src.queryParams,
         groundSurface: assetNum === 2275207,
-        maxScreenSpaceError: 12,
+        maxScreenSpaceError: 16,
         anchor: { lng: centre.lon, lat: centre.lat }
       });
       if (onToast) {

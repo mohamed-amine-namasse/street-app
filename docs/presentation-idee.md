@@ -14,7 +14,7 @@ Permettre aux usagers des transports en commun d'Île-de-France (Métro, RER / T
 - **OSRM (`router.project-osrm.org/route/v1`)** : itinéraires réels Marche, Vélo et Voiture en Île-de-France
 - **API Géo (`geo.api.gouv.fr/communes`)** : contour officiel de la commune active pour filtrer les gares disponibles
 - **OpenFreeMap (`tiles.openfreemap.org`)** : fonds cartographiques vectoriels 3D (`liberty`) et 2D (`positron`) et noms de rues vectoriels (`transportation_name`) mis en cache dans **IndexedDB**
-- **Cesium ion (`VITE_CESIUM_ION_TOKEN`)** : tuiles 3D photoréalistes Google 3D Tiles (activables/masquables via le bouton `3D / 2D`)
+- **Cesium ion** : tuiles 3D photoréalistes Google 3D Tiles (activables/masquables via le bouton `3D / 2D`)
 
 ## 4. Ce que je ne fais pas (périmètre 5 jours)
 Pas de serveur backend Node.js, pas de création de compte utilisateur, pas de paiement ni d'horaires temps réel de prochains passages : les secteurs et noms de rues extraits restent en cache local dans le navigateur (**IndexedDB**).
