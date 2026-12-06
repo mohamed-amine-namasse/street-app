@@ -844,16 +844,73 @@ function extraireArretsIntermediaires(stationDep, stationArr, ligne, catalogue =
   return candidats.map(({ id, nom, lat, lon }) => ({ id, nom, lat, lon }));
 }
 
-function construireResultatItineraire(depart, arrivee, chemin, index = 0, catalogue = []) {
+const cacheMarcheOsrm = new Map();
+
+// Récupère le tracé piéton réel via OSRM (trottoirs/rues) pour éviter les pointillés en vol d'oiseau
+async function obtenirTrajetPiedOsrm(pointA, pointB) {
+  const distVol = distanceMetresGeo(pointA, pointB);
+  const repli = {
+    coordinates: [
+      [pointA.lon, pointA.lat],
+      [pointB.lon, pointB.lat]
+    ],
+    distanceMetres: Math.max(30, Math.round(distVol * 1.18))
+  };
+  if (distVol < 25) return repli;
+
+  const cle = `${pointA.lon.toFixed(5)},${pointA.lat.toFixed(5)}->${pointB.lon.toFixed(5)},${pointB.lat.toFixed(5)}`;
+  if (cacheMarcheOsrm.has(cle)) return cacheMarcheOsrm.get(cle);
+
+  const promesse = (async () => {
+    try {
+      const url = `https://router.project-osrm.org/route/v1/foot/${pointA.lon},${pointA.lat};${pointB.lon},${pointB.lat}?overview=full&geometries=geojson`;
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout ? AbortSignal.timeout(3500) : undefined
+      });
+      if (!res.ok) return repli;
+      const data = await res.json();
+      const route = data?.routes?.[0];
+      if (route?.geometry?.coordinates?.length >= 2) {
+        return {
+          coordinates: route.geometry.coordinates,
+          distanceMetres: Math.max(20, Math.round(Number(route.distance) || distVol))
+        };
+      }
+    } catch {
+      /* repli sur la ligne directe si OSRM est indisponible */
+    }
+    return repli;
+  })();
+
+  cacheMarcheOsrm.set(cle, promesse);
+  return promesse;
+}
+
+async function construireResultatItineraire(depart, arrivee, chemin, index = 0, catalogue = []) {
   const features = [];
   const etapes = [];
   const idsStations = new Set([chemin.stDep.id, chemin.stArr.id]);
   const libellesLignes = [];
   const lignesApercu = [];
+
+  // Précharge en parallèle les tracés piétons réels (approche, correspondances à pied, arrivée)
+  const segmentsPied = chemin.segments
+    .map((seg, idx) => (seg.type === 'corresp_pied' ? { idx, seg } : null))
+    .filter(Boolean);
+  const [marcheApproche, marcheFinale, ...marchesCorresp] = await Promise.all([
+    obtenirTrajetPiedOsrm(depart, chemin.stDep),
+    obtenirTrajetPiedOsrm(chemin.stArr, arrivee),
+    ...segmentsPied.map(({ seg }) => obtenirTrajetPiedOsrm(seg.de, seg.vers))
+  ]);
+  const carteMarcheCorresp = new Map();
+  segmentsPied.forEach(({ idx }, pos) => {
+    carteMarcheCorresp.set(idx, marchesCorresp[pos]);
+  });
+
   let distanceTotale = 0;
 
   // Étape marche d'approche
-  const distMarche1 = Math.max(30, Math.round(chemin.distDep * 1.18));
+  const distMarche1 = marcheApproche.distanceMetres;
   const dureeMarche1 = Math.max(45, Math.round(distMarche1 / 1.25));
   distanceTotale += distMarche1;
   features.push({
@@ -861,10 +918,7 @@ function construireResultatItineraire(depart, arrivee, chemin, index = 0, catalo
     properties: { couleur: '#38bdf8', pointille: true },
     geometry: {
       type: 'LineString',
-      coordinates: [
-        [depart.lon, depart.lat],
-        [chemin.stDep.lon, chemin.stDep.lat]
-      ]
+      coordinates: marcheApproche.coordinates
     }
   });
   etapes.push({
@@ -882,7 +936,8 @@ function construireResultatItineraire(depart, arrivee, chemin, index = 0, catalo
     idsStations.add(seg.vers.id);
 
     if (seg.type === 'corresp_pied') {
-      const distPied = Math.max(30, Math.round(seg.dist * 1.15));
+      const trajetCorresp = carteMarcheCorresp.get(idx);
+      const distPied = trajetCorresp?.distanceMetres ?? Math.max(30, Math.round(seg.dist * 1.15));
       const dureePied = Math.max(45, Math.round(distPied / 1.25));
       distanceTotale += distPied;
       features.push({
@@ -890,7 +945,7 @@ function construireResultatItineraire(depart, arrivee, chemin, index = 0, catalo
         properties: { couleur: '#38bdf8', pointille: true },
         geometry: {
           type: 'LineString',
-          coordinates: [
+          coordinates: trajetCorresp?.coordinates || [
             [seg.de.lon, seg.de.lat],
             [seg.vers.lon, seg.vers.lat]
           ]
@@ -967,7 +1022,7 @@ function construireResultatItineraire(depart, arrivee, chemin, index = 0, catalo
   });
 
   // Étape marche finale
-  const distMarche2 = Math.max(30, Math.round(chemin.distArr * 1.18));
+  const distMarche2 = marcheFinale.distanceMetres;
   const dureeMarche2 = Math.max(45, Math.round(distMarche2 / 1.25));
   distanceTotale += distMarche2;
   features.push({
@@ -975,10 +1030,7 @@ function construireResultatItineraire(depart, arrivee, chemin, index = 0, catalo
     properties: { couleur: '#38bdf8', pointille: true },
     geometry: {
       type: 'LineString',
-      coordinates: [
-        [chemin.stArr.lon, chemin.stArr.lat],
-        [arrivee.lon, arrivee.lat]
-      ]
+      coordinates: marcheFinale.coordinates
     }
   });
   etapes.push({
@@ -1012,19 +1064,20 @@ function construireResultatItineraire(depart, arrivee, chemin, index = 0, catalo
 }
 
 // Calcule jusqu'à 3 propositions d'itinéraires en transports en commun (Métro / RER / Train / Tram + marche)
-export function calculerItinerairesTransportCommun({ depart, arrivee, stations = [], maxPropositions = 3 }) {
+export async function calculerItinerairesTransportCommun({ depart, arrivee, stations = [], maxPropositions = 3 }) {
   const catalogue = stations.length > 0 ? stations : STATIONS_SOCLE_PARIS;
   const distTotaleVol = distanceMetresGeo(depart, arrivee);
 
   // Si les deux points sont très proches (< 550 m), la marche directe est plus pertinente
   if (distTotaleVol < 550) {
-    const dureeMarche = Math.max(60, Math.round(distTotaleVol / 1.25));
+    const trajetDirect = await obtenirTrajetPiedOsrm(depart, arrivee);
+    const dureeMarche = Math.max(60, Math.round(trajetDirect.distanceMetres / 1.25));
     return [
       {
         id: 'idfm-marche-unique',
         source: 'IDFM Multimodal',
         mode: 'transport',
-        distanceMetres: Math.round(distTotaleVol * 1.18),
+        distanceMetres: trajetDirect.distanceMetres,
         dureeSecondes: dureeMarche,
         resumeLigne: 'À pied direct',
         lignesApercu: [],
@@ -1036,10 +1089,7 @@ export function calculerItinerairesTransportCommun({ depart, arrivee, stations =
               properties: { couleur: '#38bdf8', pointille: true },
               geometry: {
                 type: 'LineString',
-                coordinates: [
-                  [depart.lon, depart.lat],
-                  [arrivee.lon, arrivee.lat]
-                ]
+                coordinates: trajetDirect.coordinates
               }
             }
           ]
@@ -1049,7 +1099,7 @@ export function calculerItinerairesTransportCommun({ depart, arrivee, stations =
             id: 'marche-unique',
             icone: '🚶',
             instruction: `Marcher directement jusqu'à ${arrivee.libelle || 'la destination'}`,
-            distanceMetres: Math.round(distTotaleVol * 1.18),
+            distanceMetres: trajetDirect.distanceMetres,
             dureeSecondes: dureeMarche,
             coordonnees: { lon: arrivee.lon, lat: arrivee.lat }
           }
@@ -1068,7 +1118,7 @@ export function calculerItinerairesTransportCommun({ depart, arrivee, stations =
 
   for (let passe = 0; passe < maxPropositions + 2 && propositions.length < maxPropositions; passe++) {
     const chemin = rechercherCheminMultiCorrespondances(depart, arrivee, catalogue, penalitesLignes);
-    const resultat = construireResultatItineraire(depart, arrivee, chemin, propositions.length, catalogue);
+    const resultat = await construireResultatItineraire(depart, arrivee, chemin, propositions.length, catalogue);
 
     if (dureeReference === null) {
       dureeReference = resultat.dureeSecondes;
