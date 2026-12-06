@@ -28,7 +28,7 @@ npm run dev
   - **API Adresse (data.gouv.fr)** : `https://api-adresse.data.gouv.fr/search/` (*fallback* géocodage et autocomplétion filtrée sur l'Île-de-France)
   - **API Géo / Découpage administratif (`geo.api.gouv.fr`)** : `https://geo.api.gouv.fr/communes` (contour GeoJSON officiel de la commune active)
   - **OpenFreeMap** : `https://tiles.openfreemap.org/styles/liberty` et `https://tiles.openfreemap.org/styles/positron` (fonds cartographiques vectoriels 3D/2D et noms de rues `transportation_name` mis en cache dans `IndexedDB`)
-  - **Cesium ion (`VITE_CESIUM_ION_TOKEN`)** : tuiles 3D photoréalistes Google 3D Tiles via `@bitruvius/sdk-maplibre`
+  - **Cesium ion** : tuiles 3D photoréalistes Google 3D Tiles via `@bitruvius/sdk-maplibre`
 - Méthode et paramètres : requêtes `GET` (données IDFM bornées à l'Île-de-France via `where=in_bbox(geo_point_2d,48.12,1.44,49.25,3.56)`, profils OSRM `foot`, `bike`, `driving` avec `overview=full&geometries=geojson&steps=true&alternatives=true`, `fields=nom,contour&format=geojson&geometry=contour`)
 - Données exploitées : `nom_zdc`, `nom_gares`, `mode`, `indice_lig`, `colourweb_hexa`, `geo_point_2d`, contours de communes, géométries GeoJSON, distances, durées et manœuvres d'itinéraire
 - Gestion des erreurs : blocs `try / catch / finally`, timeout (`AbortSignal.timeout`), repli sur le socle local de stations (`STATIONS_SOCLE_PARIS`), cache `IndexedDB` des rues 3D (`cacheSecteurs.js`), chaîne de secours (`Photon → Nominatim → API Adresse`) et notifications toast dans [`src/services/transportsParis.js`](src/services/transportsParis.js), [`src/services/itineraireApi.js`](src/services/itineraireApi.js), [`src/services/apiUrbaine.js`](src/services/apiUrbaine.js) et [`src/App.jsx`](src/App.jsx)
