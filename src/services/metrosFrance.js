@@ -832,12 +832,63 @@ export async function chargerTramwaysGrenobleOpenData() {
   }
 }
 
+let cacheMarseilleMemoire = null;
+
+// Charge les arrêts officiels Métro & Tramway de Marseille via Open Data Aix-Marseille Provence
+export async function chargerStationsMarseilleOpenData() {
+  if (cacheMarseilleMemoire) return cacheMarseilleMemoire;
+
+  try {
+    const url =
+      'https://data.ampmetropole.fr/api/explore/v2.1/catalog/datasets/ls-stations-de-metro-et-de-tramway-marseille/exports/geojson';
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const geo = await res.json();
+
+    const parNom = new Map();
+    (geo?.features || []).forEach(feat => {
+      const p = feat.properties || {};
+      const coords = feat.geometry?.coordinates;
+      const nom = String(p.arret || '').trim();
+      if (!nom || !Array.isArray(coords) || coords.length < 2) return;
+      const [lon, lat] = coords;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+      const estTram = /tram/i.test(String(p.mode_de_transport || ''));
+      const mode = estTram ? 'Tram' : 'Métro';
+      const code = estTram ? 'Tram' : 'M';
+      const couleur = estTram ? '#14b8a6' : '#0064B0';
+
+      const cle = cleStation('Marseille', nom);
+      if (!parNom.has(cle)) {
+        parNom.set(cle, {
+          id: `fr_metro_${cle}`,
+          nom,
+          lat,
+          lon,
+          exploitant: p.nom_du_reseau || 'RTM Marseille',
+          lignes: [{ mode, code, libelle: code, couleur }]
+        });
+      }
+    });
+
+    const resultat = { stations: Array.from(parNom.values()), traces: [] };
+    if (resultat.stations.length > 0) {
+      cacheMarseilleMemoire = resultat;
+    }
+    return resultat;
+  } catch {
+    return null;
+  }
+}
+
 // Charge en parallèle les réseaux urbains français disponibles en Open Data hors Île-de-France
 export async function chargerReseauxOpenDataFrance() {
   const resultats = await Promise.all([
     chargerTramwaysBordeauxOpenData(),
     chargerTramwaysStrasbourgOpenData(),
-    chargerTramwaysGrenobleOpenData()
+    chargerTramwaysGrenobleOpenData(),
+    chargerStationsMarseilleOpenData()
   ]);
   const stations = [];
   const traces = [];
