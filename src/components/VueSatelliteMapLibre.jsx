@@ -9,6 +9,7 @@ import {
   nettoyerStyleOpenFreeMap
 } from '../utils/carteItineraire.js';
 import { deprojeterLocalVersGeo } from '../utils/geometrieGeo.js';
+import { creerCoucheRamesItineraire3D } from '../utils/rames3D.js';
 import { chargerRuesZoneIndexedDB, sauvegarderRuesZoneIndexedDB } from '../services/cacheSecteurs.js';
 
 const ENV_CESIUM_TOKEN = (import.meta.env.VITE_CESIUM_ION_TOKEN || '').trim();
@@ -252,6 +253,17 @@ export function VueSatelliteMapLibre({
           recadrer: false,
           padding: 90
         });
+        if (carte.getLayer('rames-itineraire-3d')) {
+          carte.removeLayer('rames-itineraire-3d');
+        }
+        const coucheRamesInit = creerCoucheRamesItineraire3D(
+          carte,
+          itineraireActifRef.current,
+          () => coucheBitruviusRef.current
+        );
+        if (coucheRamesInit) {
+          carte.addLayer(coucheRamesInit);
+        }
 
         if (apercu3DVisibleRef.current && ENV_CESIUM_TOKEN) {
           chargerCoucheBitruvius(carte, {
@@ -679,6 +691,13 @@ export function VueSatelliteMapLibre({
       recadrer: true,
       padding: 90
     });
+    if (carte.getLayer('rames-itineraire-3d')) {
+      carte.removeLayer('rames-itineraire-3d');
+    }
+    const coucheRames = creerCoucheRamesItineraire3D(carte, itineraireActif, () => coucheBitruviusRef.current);
+    if (coucheRames) {
+      carte.addLayer(coucheRames);
+    }
     getVectorDrape(carte)?.refresh();
   }, [itineraireActif]);
 
