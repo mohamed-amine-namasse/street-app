@@ -124,3 +124,50 @@ export async function chargerRuesZoneIndexedDB(lat, lon) {
     return null;
   }
 }
+
+function cleZoneTransports(lat, lon) {
+  return `__transports_v3_${Math.round(lat * 40)}_${Math.round(lon * 40)}`;
+}
+
+// Sauvegarde dans IndexedDB les stations et tracés OSM d'une zone (~2,7 km)
+export async function sauvegarderTransportsZoneIndexedDB(lat, lon, donnees) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !donnees) return;
+  try {
+    const db = await ouvrirBdd();
+    const cle = cleZoneTransports(lat, lon);
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(NOM_STORE, 'readwrite');
+      tx.objectStore(NOM_STORE).put({
+        cle,
+        stations: donnees.stations || [],
+        traces: donnees.traces || [],
+        horodatage: Date.now()
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    /* ignore si stockage privé / quota plein */
+  }
+}
+
+// Charge depuis IndexedDB les stations et tracés OSM déjà mémorisés pour une zone
+export async function chargerTransportsZoneIndexedDB(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  try {
+    const db = await ouvrirBdd();
+    const cle = cleZoneTransports(lat, lon);
+    const resultat = await new Promise((resolve, reject) => {
+      const tx = db.transaction(NOM_STORE, 'readonly');
+      const req = tx.objectStore(NOM_STORE).get(cle);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    if (!resultat) return null;
+    return { stations: resultat.stations || [], traces: resultat.traces || [] };
+  } catch {
+    return null;
+  }
+}

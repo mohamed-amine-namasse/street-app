@@ -94,8 +94,8 @@ export function BarreRecherche({
             onKeyDown={e => {
               if (e.key === 'Escape') setChampActif(false);
             }}
-            placeholder="Chercher une station, une gare ou une rue (ex: Châtelet, Gare de Lyon, Opéra)..."
-            aria-label="Rechercher une station, une gare ou une rue à Paris"
+            placeholder="Chercher une station, une rue ou une ville (Paris, Tokyo, Londres...)"
+            aria-label="Rechercher une station, une rue ou une ville dans le monde"
             className="w-full bg-transparent text-xs sm:text-sm text-white placeholder-zinc-400 focus:outline-none px-2.5 py-2"
             autoComplete="off"
           />

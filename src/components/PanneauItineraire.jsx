@@ -19,6 +19,8 @@ const MODES_TRANSPORT = [
 export function PanneauItineraire({
   visible,
   origineGeo,
+  centreGeo = null,
+  paysCode = 'fr',
   positionUtilisateurGeo,
   stations = [],
   demandePointExterne = null,
@@ -40,6 +42,30 @@ export function PanneauItineraire({
   const [propositions, setPropositions] = useState([]);
   const [indexSuggestion, setIndexSuggestion] = useState(-1);
   const [etapesDepliees, setEtapesDepliees] = useState({});
+  const [paysDetecte, setPaysDetecte] = useState('');
+
+  const geoReference = centreGeo || origineGeo;
+  const paysActif = paysDetecte || paysCode || 'fr';
+  const refLat = geoReference?.lat;
+  const refLon = geoReference?.lon;
+
+  useEffect(() => {
+    setPaysDetecte('');
+  }, [paysCode]);
+
+  // Repli uniquement si paysCode n'est pas encore résolu
+  useEffect(() => {
+    if (!visible || paysCode || !Number.isFinite(refLat) || !Number.isFinite(refLon)) return;
+    let annule = false;
+    geocoderInverseCoords(refLat, refLon).then(rev => {
+      if (!annule && rev?.countryCode) {
+        setPaysDetecte(rev.countryCode);
+      }
+    });
+    return () => {
+      annule = true;
+    };
+  }, [visible, paysCode, refLat, refLon]);
 
   const minuteurDepartRef = useRef(null);
   const minuteurArriveeRef = useRef(null);
@@ -93,7 +119,9 @@ export function PanneauItineraire({
     let arriveeResolue = arr;
 
     if (!departResolu && texteDepart.trim().length >= 2) {
-      const liste = await suggererAdresses(texteDepart.trim(), origineGeo, stations);
+      const liste = await suggererAdresses(texteDepart.trim(), geoReference, stations, {
+        countryCode: pointArrivee?.countryCode || paysActif
+      });
       if (liste.length > 0) {
         departResolu = liste[0];
         setPointDepart(departResolu);
@@ -101,7 +129,9 @@ export function PanneauItineraire({
       }
     }
     if (!arriveeResolue && texteArrivee.trim().length >= 2) {
-      const liste = await suggererAdresses(texteArrivee.trim(), origineGeo, stations);
+      const liste = await suggererAdresses(texteArrivee.trim(), departResolu || geoReference, stations, {
+        countryCode: departResolu?.countryCode || paysActif
+      });
       if (liste.length > 0) {
         arriveeResolue = liste[0];
         setPointArrivee(arriveeResolue);
@@ -158,11 +188,13 @@ export function PanneauItineraire({
       return;
     }
     minuteurDepartRef.current = setTimeout(async () => {
-      const res = await suggererAdresses(q, origineGeo, stations);
+      const res = await suggererAdresses(q, geoReference, stations, {
+        countryCode: pointArrivee?.countryCode || paysActif
+      });
       setSuggestionsDepart(res);
     }, 220);
     return () => clearTimeout(minuteurDepartRef.current);
-  }, [texteDepart, champActif, origineGeo, stations]);
+  }, [texteDepart, champActif, geoReference, stations, paysActif, pointArrivee?.countryCode]);
 
   // Autocomplétion Arrivée
   useEffect(() => {
@@ -174,11 +206,13 @@ export function PanneauItineraire({
       return;
     }
     minuteurArriveeRef.current = setTimeout(async () => {
-      const res = await suggererAdresses(q, origineGeo, stations);
+      const res = await suggererAdresses(q, pointDepart || geoReference, stations, {
+        countryCode: pointDepart?.countryCode || paysActif
+      });
       setSuggestionsArrivee(res);
     }, 220);
     return () => clearTimeout(minuteurArriveeRef.current);
-  }, [texteArrivee, champActif, origineGeo, stations]);
+  }, [texteArrivee, champActif, geoReference, stations, paysActif, pointDepart]);
 
   const utiliserMaPosition = async () => {
     if (positionUtilisateurGeo) {

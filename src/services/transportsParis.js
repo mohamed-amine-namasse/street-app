@@ -80,7 +80,9 @@ function estLigneExclueTer(props = {}) {
 }
 
 function formaterCodeLigne(modePropre, codeBrut) {
-  const code = String(codeBrut || '').trim();
+  const code = String(codeBrut || '')
+    .trim()
+    .replace(/^(m[eé]tro|rer|train|tramway|tram)\s+/i, '');
   if (modePropre === 'Tram') {
     if (!code) return 'T';
     return /^t/i.test(code) ? `T${code.slice(1)}` : `T${code}`;
@@ -279,7 +281,7 @@ export async function chargerTracesReseauFerreParis() {
       features.push({
         type: 'Feature',
         properties: {
-          ligne: p.res_com ? formaterCodeLigne(mode, p.res_com) : indiceFormate,
+          ligne: indiceFormate,
           indice: indiceFormate,
           mode,
           couleur
@@ -1059,6 +1061,12 @@ export function calculerItinerairesTransportCommun({ depart, arrivee, stations =
         arrivee
       }
     ];
+  }
+
+  const aStationDepart = catalogue.some(s => distanceMetresGeo(depart, s) <= 15000);
+  const aStationArrivee = catalogue.some(s => distanceMetresGeo(arrivee, s) <= 15000);
+  if (!aStationDepart || !aStationArrivee) {
+    throw new Error('Aucune station de transport détectée à proximité du départ ou de la destination');
   }
 
   const propositions = [];

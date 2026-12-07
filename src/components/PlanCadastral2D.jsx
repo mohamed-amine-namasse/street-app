@@ -49,6 +49,7 @@ export function PlanCadastral2D({
   onDeplacerVue2D,
   onSelectionnerRue,
   itineraireActif = null,
+  paysCode = '',
   tracesReseau = null,
   lieuSelectionne = null,
   stationsTransport = [],
@@ -69,6 +70,7 @@ export function PlanCadastral2D({
   const marqueursItineraireRef = useRef({ depart: null, arrivee: null });
   const cartePreteRef = useRef(false);
   const dernierCentreRef = useRef({ lat: 48.8584, lon: 2.347 });
+  const deplacementInterne2DRef = useRef(false);
   const itineraireActifRef = useRef(itineraireActif);
   const tracesReseauRef = useRef(tracesReseau);
   const stationsRef = useRef(stationsTransport);
@@ -129,12 +131,7 @@ export function PlanCadastral2D({
     return () => document.removeEventListener('click', fermerSiExterieur);
   }, []);
 
-  const BORNES_ILE_DE_FRANCE_2D = [
-  [1.15, 47.85],
-  [3.85, 49.5]
-];
-
-// Initialisation de la carte 2D plate MapLibre
+  // Initialisation de la carte 2D plate MapLibre (couverture mondiale)
   useEffect(() => {
     if (!visible || !conteneurCarteRef.current) return;
 
@@ -144,9 +141,8 @@ export function PlanCadastral2D({
       transformStyle: nettoyerStyleOpenFreeMap,
       center: [geoCible.lon, geoCible.lat],
       zoom: 13.8,
-      minZoom: 6,
+      minZoom: 2,
       maxZoom: 19,
-      maxBounds: BORNES_ILE_DE_FRANCE_2D,
       pitch: 0,
       maxPitch: 0,
       bearing: 0,
@@ -189,6 +185,42 @@ export function PlanCadastral2D({
     carte.on('style.load', () => {
       cartePreteRef.current = true;
       assurerCouchesReseauFerre(carte);
+      const sourceVec = Object.keys(carte.getStyle()?.sources || {}).find(
+        k => carte.getStyle().sources[k]?.type === 'vector'
+      );
+      if (carte.getLayer('railway_transit')) {
+        carte.setPaintProperty('railway_transit', 'line-color', '#14b8a6');
+        carte.setPaintProperty('railway_transit', 'line-width', ['interpolate', ['linear'], ['zoom'], 6, 2.4, 11, 2.8, 14, 3.6, 17, 5]);
+        carte.setLayerZoomRange?.('railway_transit', 5, 24);
+      }
+      if (carte.getLayer('railway_transit_dashline')) {
+        carte.setPaintProperty('railway_transit_dashline', 'line-color', '#14b8a6');
+        carte.setLayerZoomRange?.('railway_transit_dashline', 5, 24);
+      }
+      if (sourceVec && !carte.getLayer('tramways-monde-2d')) {
+        carte.addLayer(
+          {
+            id: 'tramways-monde-2d',
+            type: 'line',
+            source: sourceVec,
+            'source-layer': 'transportation',
+            minzoom: 5,
+            filter: [
+              'any',
+              ['==', ['get', 'class'], 'transit'],
+              ['==', ['get', 'subclass'], 'tram'],
+              ['==', ['get', 'subclass'], 'light_rail']
+            ],
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': '#14b8a6',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2.4, 11, 2.8, 14, 3.6, 17, 5],
+              'line-opacity': 0.95
+            }
+          },
+          carte.getLayer('reseau-ferre-contour') ? 'reseau-ferre-contour' : undefined
+        );
+      }
       mettreAJourReseauFerreSurCarte(carte, tracesReseauRef.current);
       assurerCouchesStations2D(carte);
       mettreAJourStationsSurCarte2D(carte, stationsRef.current);
@@ -197,6 +229,21 @@ export function PlanCadastral2D({
         recadrer: false,
         padding: 28
       });
+    });
+
+    carte.on('moveend', () => {
+      if (deplacementInterne2DRef.current) {
+        deplacementInterne2DRef.current = false;
+        return;
+      }
+      const orig = origineGeoRef.current;
+      const cible = cibleVueRef.current || { x: 0, z: 0 };
+      if (!orig || !onDeplacerVue2DRef.current) return;
+      const c = carte.getCenter();
+      dernierCentreRef.current = { lat: c.lat, lon: c.lng };
+      const [nx, nz] = projeterGeoVersLocal(c.lat, c.lng, orig);
+      if (Math.hypot(nx - cible.x, nz - cible.z) < 20) return;
+      onDeplacerVue2DRef.current(nx - cible.x, nz - cible.z, false);
     });
 
     carte.on('mouseenter', 'stations-cercles', () => {
@@ -294,6 +341,7 @@ export function PlanCadastral2D({
     );
     if (distDeg < 0.00003) return;
     dernierCentreRef.current = { lat: geoCible.lat, lon: geoCible.lon };
+    deplacementInterne2DRef.current = true;
     carte.easeTo({
       center: [geoCible.lon, geoCible.lat],
       duration: 350
@@ -436,7 +484,13 @@ export function PlanCadastral2D({
     const timer = setTimeout(async () => {
       try {
         const orig = origineGeo || { lat: 48.873, lon: 2.332 };
-        const suggestions = await suggererAdresses(q, orig, stationsTransport);
+        const biais = cibleVue ? deprojeterLocalVersGeo(cibleVue.x, cibleVue.z, orig) : orig;
+        const suggestions = await suggererAdresses(
+          q,
+          biais,
+          stationsTransport,
+          paysCode ? { countryCode: paysCode } : {}
+        );
         if (annule) return;
         const converties = (suggestions || [])
           .filter(s => typeof s.lat === 'number' && typeof s.lon === 'number')
@@ -460,7 +514,7 @@ export function PlanCadastral2D({
       annule = true;
       clearTimeout(timer);
     };
-  }, [rechercheRue, resultatsOuverts, origineGeo, stationsTransport]);
+  }, [rechercheRue, resultatsOuverts, origineGeo, cibleVue, stationsTransport, paysCode]);
 
   const ruesAffichees = useMemo(() => {
     const vus = new Set(ruesFiltrees.map(r => normaliserTexteRecherche(r.name)));
@@ -556,20 +610,7 @@ export function PlanCadastral2D({
         </div>
       </div>
 
-      {/* Bascule style carte 2D */}
-      <div className="flex items-center justify-between gap-1 mb-1.5">
-        <button
-          type="button"
-          onClick={() => setFondCarte(f => (f === 'ratp' ? 'osm' : 'ratp'))}
-          className="px-2 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-[9px] font-mono-tech text-sky-200 shrink-0 transition"
-          title="Basculer entre fond clair façon plan RATP et rues détaillées OSM"
-        >
-          {fondCarte === 'ratp' ? 'Plan RATP' : 'Rues OSM'}
-        </button>
-        <span className="text-[8px] font-mono-tech text-zinc-400 truncate hidden sm:inline">
-          {coordsAffichees}
-        </span>
-      </div>
+
 
       {/* Barre de recherche des rues & boulevards */}
       <div ref={conteneurRechercheRef} className="relative mb-1.5">

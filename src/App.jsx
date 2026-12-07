@@ -17,6 +17,8 @@ import {
   obtenirStationsInitialesParis,
   projeterStationsParis
 } from './services/transportsParis.js';
+import { chargerTransportsMondiauxZone } from './services/transportsMonde.js';
+import { chargerReseauxOpenDataFrance, obtenirMetrosFrance } from './services/metrosFrance.js';
 import {
   chargerSecteurIndexedDB,
   CLE_DERNIER_SECTEUR,
@@ -80,6 +82,7 @@ export default function App() {
   const [libelleProjet, setLibelleProjet] = useState('MÉTRO • RER / TRAIN • TRAM — PARIS');
   const [sousTitreFiche, setSousTitreFiche] = useState('Paris');
   const [rueActive, setRueActive] = useState('Châtelet – Les Halles');
+  const [paysActifCode, setPaysActifCode] = useState('fr');
   const [quartierCourant, setQuartierCourant] = useState(null);
   const [origineGeo, setOrigineGeo] = useState(CENTRE_PARIS);
   const [positionUtilisateurGeo, setPositionUtilisateurGeo] = useState(null);
@@ -88,8 +91,14 @@ export default function App() {
   const [itineraireVisible, setItineraireVisible] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
   const [itineraireActif, setItineraireActif] = useState(null);
   const [lieuSelectionne, setLieuSelectionne] = useState(null);
-  const [stationsBrutes, setStationsBrutes] = useState(() => obtenirStationsInitialesParis());
-  const [tracesReseau, setTracesReseau] = useState(null);
+  const [stationsBrutes, setStationsBrutes] = useState(() => [
+    ...obtenirStationsInitialesParis(),
+    ...obtenirMetrosFrance().stations
+  ]);
+  const [tracesReseau, setTracesReseau] = useState(() => ({
+    type: 'FeatureCollection',
+    features: obtenirMetrosFrance().traces
+  }));
   const [filtreModeTransport, setFiltreModeTransport] = useState('Tous');
   const [stationSelectionneeId, setStationSelectionneeId] = useState(null);
   const [stationDetailId, setStationDetailId] = useState(null);
@@ -119,58 +128,105 @@ export default function App() {
     setVue2D({ x: cible.x, z: cible.z, rayon: sph.radius, theta: sph.theta, zoom: etat.plan2dZoom });
 
     const quartier = etat.lastDistrict;
-    if (!quartier || !quartier.roads || quartier.roads.length === 0) return;
-
     let nomPlusProche = '';
     let villeRoute = '';
     let meilleureDist = Infinity;
 
-    quartier.roads.forEach(r => {
-      if (!r.name) return;
-      for (let i = 0; i < r.pts.length - 1; i++) {
-        const [x1, z1] = r.pts[i];
-        const [x2, z2] = r.pts[i + 1];
-        const dx = x2 - x1;
-        const dz = z2 - z1;
-        const lenSq = dx * dx + dz * dz;
-        if (lenSq < 0.04) continue;
-        const t = Math.max(0, Math.min(1, ((cible.x - x1) * dx + (cible.z - z1) * dz) / lenSq));
-        const dist = Math.hypot(cible.x - (x1 + t * dx), cible.z - (z1 + t * dz));
-        const distPonderee = r.isMain ? dist * 0.72 : dist;
-        if (distPonderee < meilleureDist) {
-          meilleureDist = distPonderee;
-          nomPlusProche = r.name;
-          villeRoute = r.addrCity || '';
+    if (quartier?.roads?.length > 0) {
+      quartier.roads.forEach(r => {
+        if (!r.name) return;
+        for (let i = 0; i < r.pts.length - 1; i++) {
+          const [x1, z1] = r.pts[i];
+          const [x2, z2] = r.pts[i + 1];
+          const dx = x2 - x1;
+          const dz = z2 - z1;
+          const lenSq = dx * dx + dz * dz;
+          if (lenSq < 0.04) continue;
+          const t = Math.max(0, Math.min(1, ((cible.x - x1) * dx + (cible.z - z1) * dz) / lenSq));
+          const dist = Math.hypot(cible.x - (x1 + t * dx), cible.z - (z1 + t * dz));
+          const distPonderee = r.isMain ? dist * 0.72 : dist;
+          if (distPonderee < meilleureDist) {
+            meilleureDist = distPonderee;
+            nomPlusProche = r.name;
+            villeRoute = r.addrCity || '';
+          }
         }
-      }
-    });
+      });
+    }
 
-    const polyCommune = trouverCommuneDansPolygones(cible.x, cible.z, quartier.communePolygons) || villeRoute;
+    const polyCommune =
+      (quartier?.communePolygons ? trouverCommuneDansPolygones(cible.x, cible.z, quartier.communePolygons) : '') ||
+      villeRoute;
     let communeChangee = false;
     if (polyCommune && normaliserTexteRecherche(polyCommune) !== normaliserTexteRecherche(etat.activeCommuneName)) {
       etat.activeCommuneName = polyCommune;
       setSousTitreFiche(polyCommune);
       communeChangee = true;
-    } else if (!polyCommune) {
+    } else if ((!polyCommune || !nomPlusProche) && etat.originGeo) {
       const geo = deprojeterLocalVersGeo(cible.x, cible.z, etat.originGeo);
+      if (!estDansParis(geo.lat, geo.lon) && normaliserTexteRecherche(etat.activeCommuneName) === 'paris') {
+        etat.activeCommuneName = 'Monde';
+        etat.activeStreetName = '';
+        setSousTitreFiche('Monde');
+        setRueActive('');
+        setLibelleProjet('MONDE');
+      }
       const cle = `${geo.lat.toFixed(4)}_${geo.lon.toFixed(4)}`;
       const enCache = etat.communeLookupCache.get(cle);
-      if (enCache && normaliserTexteRecherche(enCache) !== normaliserTexteRecherche(etat.activeCommuneName)) {
-        etat.activeCommuneName = enCache;
-        setSousTitreFiche(enCache);
-        communeChangee = true;
-      } else if (!enCache && Date.now() - etat.lastCommuneLookupAt >= 1800) {
+      if (enCache) {
+        const rueCache = typeof enCache === 'string' ? '' : enCache.street || '';
+        const villeCache = typeof enCache === 'string' ? enCache : enCache.city || '';
+        const paysCache = typeof enCache === 'string' ? '' : enCache.countryCode || '';
+        if (paysCache) setPaysActifCode(paysCache);
+        if (villeCache && normaliserTexteRecherche(villeCache) !== normaliserTexteRecherche(etat.activeCommuneName)) {
+          etat.activeCommuneName = villeCache;
+          setSousTitreFiche(villeCache);
+          communeChangee = true;
+        }
+        if (rueCache && !nomPlusProche) {
+          nomPlusProche = rueCache;
+        } else if (communeChangee && !nomPlusProche) {
+          etat.activeStreetName = '';
+          setRueActive('');
+        }
+      } else if (Date.now() - etat.lastCommuneLookupAt >= 1200) {
         if (!etat.lastCommuneLookupPos || Math.hypot(cible.x - etat.lastCommuneLookupPos.x, cible.z - etat.lastCommuneLookupPos.z) >= 25) {
           etat.lastCommuneLookupAt = Date.now();
           etat.lastCommuneLookupPos = { x: cible.x, z: cible.z };
           geocoderInverseCoords(geo.lat, geo.lon).then(rev => {
-            const ville = rev?.city?.trim();
-            if (!ville) return;
-            etat.communeLookupCache.set(cle, ville);
-            if (Math.hypot(cibleRef.current.x - cible.x, cibleRef.current.z - cible.z) > 85) return;
-            if (normaliserTexteRecherche(ville) !== normaliserTexteRecherche(etat.activeCommuneName)) {
+            const ville = rev?.city?.trim() || '';
+            const rue = rev?.street?.trim() || '';
+            const codePays = rev?.countryCode?.trim().toLowerCase() || '';
+            const libelleFallback = rev?.label?.trim() || '';
+            if (codePays) setPaysActifCode(codePays);
+            if (!ville && !rue && !libelleFallback) return;
+            etat.communeLookupCache.set(cle, { city: ville, street: rue, countryCode: codePays });
+            if (Math.hypot(cibleRef.current.x - cible.x, cibleRef.current.z - cible.z) > 150) return;
+
+            const memeVille =
+              ville && normaliserTexteRecherche(ville) === normaliserTexteRecherche(etat.activeCommuneName);
+            const majVille = ville || (!estDansParis(geo.lat, geo.lon) ? '' : etat.activeCommuneName || '');
+            const majRue = rue || (memeVille ? etat.activeStreetName : libelleFallback) || '';
+
+            if (ville && !memeVille) {
               etat.activeCommuneName = ville;
               setSousTitreFiche(ville);
+            } else if (!ville && !estDansParis(geo.lat, geo.lon)) {
+              etat.activeCommuneName = '';
+              setSousTitreFiche('Monde');
+            }
+
+            if (majRue && majRue !== etat.activeStreetName) {
+              etat.activeStreetName = majRue;
+              setRueActive(majRue);
+            } else if (!majRue && !memeVille) {
+              etat.activeStreetName = '';
+              setRueActive('');
+            }
+
+            const texteBandeau = majVille && majRue && majRue !== majVille ? `${majRue}, ${majVille}` : majRue || majVille;
+            if (texteBandeau) {
+              setLibelleProjet(texteBandeau.toUpperCase());
             }
           });
         }
@@ -179,12 +235,10 @@ export default function App() {
 
     if ((nomPlusProche && nomPlusProche !== etat.activeStreetName) || communeChangee) {
       if (nomPlusProche) etat.activeStreetName = nomPlusProche;
-      const libRue = etat.activeStreetName || nomPlusProche || '';
+      const libRue = nomPlusProche || (!communeChangee ? etat.activeStreetName : '') || '';
       const suffixeVille = etat.activeCommuneName || etat.lastStyleData?.locationStyle || '';
-      if (libRue) {
-        setRueActive(libRue);
-      }
-      setLibelleProjet((suffixeVille && libRue ? `${libRue}, ${suffixeVille}` : libRue || suffixeVille).toUpperCase());
+      setRueActive(libRue);
+      setLibelleProjet((suffixeVille && libRue && libRue !== suffixeVille ? `${libRue}, ${suffixeVille}` : libRue || suffixeVille).toUpperCase());
     }
   }, []);
 
@@ -270,25 +324,76 @@ export default function App() {
     }
   }, [restaurerSecteurDepuisCache]);
 
+  // Charge les stations et lignes OSM autour d'une position hors Île-de-France (mode hybride mondial)
+  const chargerTransportsSiHorsParis = useCallback((lat, lon) => {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || estDansParis(lat, lon)) return;
+    chargerTransportsMondiauxZone(lat, lon).then(donnees => {
+      if (!donnees) return;
+      if (Array.isArray(donnees.stations) && donnees.stations.length > 0) {
+        setStationsBrutes(prev => {
+          const parId = new Map(prev.map(s => [s.id, s]));
+          let modifie = false;
+          donnees.stations.forEach(s => {
+            const doublonMetro = prev.find(
+              ex =>
+                ex.id.startsWith('fr_metro_') &&
+                normaliserTexteRecherche(ex.nom) === normaliserTexteRecherche(s.nom) &&
+                distanceGeoMetres(ex, s) <= 250
+            );
+            if (doublonMetro) {
+              const existant = parId.get(doublonMetro.id);
+              const nouvellesLignes = (s.lignes || []).filter(
+                l =>
+                  l.mode !== 'Métro' &&
+                  l.mode !== 'Tram' &&
+                  !existant.lignes.some(x => x.mode === l.mode && x.code === l.code)
+              );
+              if (nouvellesLignes.length > 0) {
+                parId.set(doublonMetro.id, { ...existant, lignes: [...existant.lignes, ...nouvellesLignes] });
+                modifie = true;
+              }
+              return;
+            }
+            if (!parId.has(s.id)) {
+              parId.set(s.id, s);
+              modifie = true;
+            }
+          });
+          return modifie ? Array.from(parId.values()) : prev;
+        });
+      }
+      if (Array.isArray(donnees.traces) && donnees.traces.length > 0) {
+        setTracesReseau(prev => {
+          const existants = prev?.features || [];
+          const cles = new Set(existants.map(f => `${f.properties?.mode}|${f.properties?.indice}`));
+          const nouveaux = donnees.traces.filter(f => !cles.has(`${f.properties?.mode}|${f.properties?.indice}`));
+          if (nouveaux.length === 0) return prev;
+          return { type: 'FeatureCollection', features: [...existants, ...nouveaux] };
+        });
+      }
+    });
+  }, []);
+
   // Centre la caméra sur des coordonnées GPS validées et met à jour l'en-tête actif
   const centrerSurLieuGeo = useCallback(
     (lat, lon, nomLieu, commune = 'Monde') => {
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+      setPaysActifCode(estDansParis(lat, lon) ? 'fr' : '');
+      chargerTransportsSiHorsParis(lat, lon);
       const orig = etatUrbainRef.current.originGeo || CENTRE_PARIS;
       const [nx, nz] = projeterGeoVersLocal(lat, lon, orig);
-      cibleRef.current.set(nx, 1.5, nz);
-      spheriqueRef.current.radius = 36;
-      majCameraDepuisSpherique();
-
       etatUrbainRef.current.activeStreetName = nomLieu;
       etatUrbainRef.current.activeCommuneName = commune;
       setRueActive(nomLieu);
       setSousTitreFiche(commune);
-      setLibelleProjet(`${nomLieu}, ${commune}`.toUpperCase());
+      setLibelleProjet((nomLieu && commune && nomLieu !== commune ? `${nomLieu}, ${commune}` : nomLieu || commune).toUpperCase());
+      cibleRef.current.set(nx, 1.5, nz);
+      spheriqueRef.current.radius = 36;
+      majCameraDepuisSpherique();
       afficherToast(`📍 ${nomLieu}`);
       return true;
     },
-    [afficherToast, majCameraDepuisSpherique]
+    [afficherToast, chargerTransportsSiHorsParis, majCameraDepuisSpherique]
   );
 
   // Recherche une station/gare ou une rue d'Île-de-France et y déplace la caméra
@@ -317,10 +422,10 @@ export default function App() {
       try {
         const geo = await geocoderAdresse(q);
         if (!geo) {
-          afficherToast(`⚠️ Lieu introuvable en Île-de-France : "${q}"`);
+          afficherToast(`⚠️ Lieu introuvable : "${q}"`);
           return;
         }
-        centrerSurLieuGeo(geo.lat, geo.lon, geo.street || q, geo.city || 'Île-de-France');
+        centrerSurLieuGeo(geo.lat, geo.lon, geo.street || q, geo.city || geo.country || 'Monde');
       } finally {
         setChargementRecherche(false);
       }
@@ -337,6 +442,7 @@ export default function App() {
       if (etatUrbainRef.current.originGeo) {
         const orig = etatUrbainRef.current.originGeo;
         const geo = deprojeterLocalVersGeo(x, z, orig);
+        chargerTransportsSiHorsParis(geo.lat, geo.lon);
         const footprintGeo = Array.isArray(details?.footprint)
           ? details.footprint.map(([px, pz]) => {
             const pt = deprojeterLocalVersGeo(px, pz, orig);
@@ -357,7 +463,7 @@ export default function App() {
       }
       if (titre) afficherToast(`📍 ${titre}`);
     },
-    [afficherToast, majCameraDepuisSpherique]
+    [afficherToast, chargerTransportsSiHorsParis, majCameraDepuisSpherique]
   );
 
   // Chargement initial : secteur Paris + Open Data Île-de-France Mobilités (stations, bus et tracés ferrés)
@@ -366,12 +472,41 @@ export default function App() {
     let annule = false;
     chargerStationsOpenDataParis().then(liste => {
       if (!annule && Array.isArray(liste) && liste.length > 0) {
-        setStationsBrutes(liste);
+        setStationsBrutes(prev => {
+          const parId = new Map(prev.map(s => [s.id, s]));
+          liste.forEach(s => parId.set(s.id, s));
+          return Array.from(parId.values());
+        });
       }
     });
     chargerTracesReseauFerreParis().then(collection => {
       if (!annule && collection?.features?.length > 0) {
-        setTracesReseau(collection);
+        setTracesReseau(prev => {
+          const existants = prev?.features || [];
+          const cles = new Set(existants.map(f => `${f.properties?.mode}|${f.properties?.indice}`));
+          const nouveaux = collection.features.filter(f => !cles.has(`${f.properties?.mode}|${f.properties?.indice}`));
+          return { type: 'FeatureCollection', features: [...existants, ...nouveaux] };
+        });
+      }
+    });
+    chargerReseauxOpenDataFrance().then(reseauxFr => {
+      if (annule || !reseauxFr) return;
+      if (reseauxFr.stations?.length > 0) {
+        setStationsBrutes(prev => {
+          const parId = new Map(prev.map(s => [s.id, s]));
+          reseauxFr.stations.forEach(s => {
+            if (!parId.has(s.id)) parId.set(s.id, s);
+          });
+          return Array.from(parId.values());
+        });
+      }
+      if (reseauxFr.traces?.length > 0) {
+        setTracesReseau(prev => {
+          const existants = prev?.features || [];
+          const cles = new Set(existants.map(f => `${f.properties?.mode}|${f.properties?.indice}`));
+          const nouveaux = reseauxFr.traces.filter(f => !cles.has(`${f.properties?.mode}|${f.properties?.indice}`));
+          return { type: 'FeatureCollection', features: [...existants, ...nouveaux] };
+        });
       }
     });
     return () => {
@@ -379,7 +514,7 @@ export default function App() {
     };
   }, [initialiserSecteurParis]);
 
-  // Géolocalisation GPS de l'utilisateur dans Paris
+  // Géolocalisation GPS de l'utilisateur (Île-de-France ou reste du monde)
   const localiserUtilisateur = () => {
     if (!navigator.geolocation) {
       afficherToast('Géolocalisation non supportée par ce navigateur');
@@ -390,10 +525,7 @@ export default function App() {
       pos => {
         const lat = pos.coords.latitude;
         const lon = pos.coords.longitude;
-        if (!estDansParis(lat, lon)) {
-          afficherToast('🗼 Position détectée hors de Paris intra-muros');
-          return;
-        }
+        chargerTransportsSiHorsParis(lat, lon);
         const etat = etatUrbainRef.current;
         etat.userGeo = { lat, lon, accuracy: pos.coords.accuracy };
         setPositionUtilisateurGeo({ lat, lon });
@@ -402,7 +534,7 @@ export default function App() {
         cibleRef.current.set(ux, 1.5, uz);
         spheriqueRef.current.radius = 34;
         majCameraDepuisSpherique();
-        afficherToast('📍 Vous êtes localisé dans Paris');
+        afficherToast(estDansParis(lat, lon) ? '📍 Vous êtes localisé en Île-de-France' : '📍 Position GPS localisée');
       },
       () => afficherToast('Autorisez la localisation GPS dans votre navigateur'),
       { enableHighAccuracy: true, timeout: 10000 }
@@ -423,21 +555,28 @@ export default function App() {
     return stationsToutes.filter(st => idsLies.has(st.id));
   }, [itineraireActif, stationsFiltrees, stationsToutes]);
 
-  // Met à jour le polygone de la commune active selon la position de la caméra
+  // Met à jour le polygone de la commune active selon la position de la caméra (France uniquement)
   useEffect(() => {
     const centreActuel = deprojeterLocalVersGeo(vue2D.x, vue2D.z, origineGeo);
     if (contourCommuneActif?.geometry && estPointDansContourGeo(centreActuel.lat, centreActuel.lon, contourCommuneActif.geometry)) {
       return;
     }
+    if (!estDansParis(centreActuel.lat, centreActuel.lon)) {
+      if (contourCommuneActif) setContourCommuneActif(null);
+      return;
+    }
     let annule = false;
     const minuteur = setTimeout(async () => {
       const contour = await recupererContourCommune(centreActuel.lat, centreActuel.lon);
-      if (!annule && contour?.geometry) {
+      if (annule) return;
+      if (contour?.geometry) {
         setContourCommuneActif(contour);
         if (contour.nom) {
           etatUrbainRef.current.activeCommuneName = contour.nom;
           setSousTitreFiche(contour.nom);
         }
+      } else {
+        setContourCommuneActif(null);
       }
     }, 220);
     return () => {
@@ -518,6 +657,7 @@ export default function App() {
           cibleVue={{ x: vue2D.x, z: vue2D.z }}
           positionUtilisateurGeo={positionUtilisateurGeo}
           onDeplacerCarte={(lat, lon, bearingDeg) => {
+            chargerTransportsSiHorsParis(lat, lon);
             const etat = etatUrbainRef.current;
             if (!etat.originGeo) return;
             const [nx, nz] = projeterGeoVersLocal(lat, lon, etat.originGeo);
@@ -631,6 +771,14 @@ export default function App() {
           etatUrbainRef.current.isPanning2D = !avecStream;
           cibleRef.current.x += dx;
           cibleRef.current.z += dz;
+          if (etatUrbainRef.current.originGeo) {
+            const geo = deprojeterLocalVersGeo(
+              cibleRef.current.x,
+              cibleRef.current.z,
+              etatUrbainRef.current.originGeo
+            );
+            chargerTransportsSiHorsParis(geo.lat, geo.lon);
+          }
           majCameraDepuisSpherique(!avecStream);
         }}
         onFinDeplacement2D={() => {
@@ -645,6 +793,7 @@ export default function App() {
           centrerCameraSurPoint(rue.x, rue.z, rue.name);
         }}
         itineraireActif={itineraireActif}
+        paysCode={paysActifCode}
         tracesReseau={tracesFiltrees}
         lieuSelectionne={lieuSelectionne}
         stationsTransport={reperesVisibles ? stationsAffichees : []}
@@ -654,6 +803,8 @@ export default function App() {
       <PanneauItineraire
         visible={itineraireVisible}
         origineGeo={origineGeo}
+        centreGeo={deprojeterLocalVersGeo(vue2D.x, vue2D.z, origineGeo)}
+        paysCode={paysActifCode}
         positionUtilisateurGeo={positionUtilisateurGeo}
         stations={stationsToutes}
         demandePointExterne={demandePointExterne}

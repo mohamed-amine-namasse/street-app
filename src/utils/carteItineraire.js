@@ -79,8 +79,9 @@ export function assurerCouchesReseauFerre(carte, avantCoucheId = undefined) {
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': '#ffffff',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.4, 14, 5.2, 17, 7],
-          'line-opacity': 0.8
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 3.8, 11, 4.4, 14, 5.6, 17, 7.2],
+          'line-offset': ['coalesce', ['get', 'decalage'], 0],
+          'line-opacity': 0.85
         }
       },
       avant
@@ -95,8 +96,9 @@ export function assurerCouchesReseauFerre(carte, avantCoucheId = undefined) {
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': ['coalesce', ['get', 'couleur'], '#3b82f6'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 14, 3.4, 17, 4.8],
-          'line-opacity': 0.92
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2.2, 11, 2.8, 14, 3.6, 17, 5],
+          'line-offset': ['coalesce', ['get', 'decalage'], 0],
+          'line-opacity': 0.94
         }
       },
       avant
@@ -111,7 +113,7 @@ export function assurerCouchesReseauFerre(carte, avantCoucheId = undefined) {
         minzoom: 10.5,
         layout: {
           'symbol-placement': 'line',
-          'symbol-spacing': 300,
+          'symbol-spacing': 450,
           'text-field': ['coalesce', ['get', 'ligne'], ['get', 'indice'], ''],
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 9.5, 13, 11, 16, 12.5],
@@ -148,8 +150,8 @@ export function assurerCouchesStations2D(carte) {
         'circle-radius': [
           'case',
           ['>=', ['get', 'nbLignes'], 2],
-          ['interpolate', ['linear'], ['zoom'], 11, 3.5, 14, 5.5, 17, 7.5],
-          ['interpolate', ['linear'], ['zoom'], 11, 2.5, 14, 4, 17, 5.5]
+          ['interpolate', ['linear'], ['zoom'], 6, 3.5, 11, 4.2, 14, 5.8, 17, 7.5],
+          ['interpolate', ['linear'], ['zoom'], 6, 2.6, 11, 3.2, 14, 4.4, 17, 5.8]
         ],
         'circle-color': '#ffffff',
         'circle-stroke-color': ['coalesce', ['get', 'couleur'], '#0f172a'],
@@ -194,7 +196,7 @@ export function mettreAJourStationsSurCarte2D(carte, stations = []) {
     properties: {
       id: st.id,
       nom: st.nom,
-      label: st.resumeLignes ? `${st.nom}\n${st.resumeLignes}` : st.nom,
+      label: st.nom,
       couleur: st.couleurPrincipale || '#0f172a',
       nbLignes: (st.lignes || []).length
     },

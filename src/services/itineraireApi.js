@@ -1,11 +1,10 @@
-// Service de calcul d'itinéraire multimodal (Transports IDFM, Marche, Vélo, Voiture) et autocomplétion Île-de-France
+// Service de calcul d'itinéraire multimodal (IDFM en Île-de-France, OSM Overpass + OSRM dans le monde)
 import {
-  BORNES_PARIS,
-  CENTRE_PARIS,
   calculerItinerairesTransportCommun,
   estDansParis,
   obtenirStationsInitialesParis
 } from './transportsParis.js';
+import { chargerTransportsMondiauxZone } from './transportsMonde.js';
 
 // Formate une distance en mètres ou kilomètres pour l'affichage
 export function formaterDistance(metres) {
@@ -24,10 +23,12 @@ export function formaterDuree(secondes) {
   return mins > 0 ? `${heures} h ${mins} min` : `${heures} h`;
 }
 
-// Suggère d'abord les stations de transport parisiennes puis les adresses (Photon / Nominatim)
-export async function suggererAdresses(requete, biaisGeo = null, stationsConnues = []) {
+// Suggère d'abord les stations proches puis les adresses (Photon / Nominatim / API Adresse)
+// options.countryCode (ex: 'fr', 'jp', 'us') limite les suggestions à un pays donné
+export async function suggererAdresses(requete, biaisGeo = null, stationsConnues = [], options = {}) {
   const texteBrut = (requete || '').trim();
   if (texteBrut.length < 2) return [];
+  const paysCode = String(options?.countryCode || '').trim().toLowerCase();
 
   const norm = s =>
     String(s || '')
@@ -36,63 +37,70 @@ export async function suggererAdresses(requete, biaisGeo = null, stationsConnues
       .replace(/[\u0300-\u036f]/g, '');
   const qNorm = norm(texteBrut);
   const baseStations = stationsConnues.length > 0 ? stationsConnues : obtenirStationsInitialesParis();
+  const aBiais = typeof biaisGeo?.lat === 'number' && typeof biaisGeo?.lon === 'number';
   const correspondancesStations = baseStations
-    .filter(st => norm(st.nom).includes(qNorm))
+    .filter(st => {
+      if (!norm(st.nom).includes(qNorm)) return false;
+      if (paysCode && aBiais) {
+        const dLat = (st.lat - biaisGeo.lat) * 111.1;
+        const dLon = (st.lon - biaisGeo.lon) * 111.3 * Math.cos((biaisGeo.lat * Math.PI) / 180);
+        return Math.hypot(dLat, dLon) <= 80;
+      }
+      return true;
+    })
     .slice(0, 3)
     .map(st => ({
       id: `station-${st.id}`,
       libelle: st.nom,
       sousTitre: `Station • ${(st.lignes || []).slice(0, 4).map(l => l.libelle).join(' · ')}`,
       lat: st.lat,
-      lon: st.lon
+      lon: st.lon,
+      countryCode: paysCode || undefined
     }));
 
   const texte = texteBrut;
-  const [[minLon, minLat], [maxLon, maxLat]] = BORNES_PARIS;
-  const biaisValide =
-    typeof biaisGeo?.lat === 'number' &&
-    typeof biaisGeo?.lon === 'number' &&
-    estDansParis(biaisGeo.lat, biaisGeo.lon)
-      ? biaisGeo
-      : CENTRE_PARIS;
-  const biaisCoords = `&lat=${biaisValide.lat}&lon=${biaisValide.lon}`;
+  const biaisCoords = aBiais ? `&lat=${biaisGeo.lat}&lon=${biaisGeo.lon}` : '';
 
-  // 1. Photon (Komoot) — limité à l'Île-de-France via bbox
+  // 1. Photon (Komoot) — mondial ou biaisé/filtré sur le pays actif
   try {
-    const res = await fetch(
-      `https://photon.komoot.io/api/?q=${encodeURIComponent(texte)}&limit=6&lang=fr&bbox=${minLon},${minLat},${maxLon},${maxLat}${biaisCoords}`,
-      { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined }
-    );
+    const urlPhoton = `https://photon.komoot.io/api/?q=${encodeURIComponent(texte)}&limit=${paysCode ? 12 : 6}&lang=fr${paysCode ? biaisCoords : ''}`;
+    const res = await fetch(urlPhoton, { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined });
     if (res.ok) {
       const data = await res.json();
       const features = data?.features || [];
-      const adressesIdf = features
+      const adressesMonde = features
         .map((f, idx) => {
           const p = f.properties || {};
           const [lon, lat] = f.geometry?.coordinates || [0, 0];
           const rueOuNom = [p.housenumber, p.street].filter(Boolean).join(' ') || p.name || texte;
-          const ville = [p.postcode, p.city || p.town || p.village || p.state].filter(Boolean).join(' ');
+          const villePays = [p.postcode, p.city || p.town || p.village || p.state, p.country].filter(Boolean).join(', ');
           return {
             id: `photon-${p.osm_id || idx}`,
             libelle: rueOuNom,
-            sousTitre: ville,
+            sousTitre: villePays,
             lat: Number(lat),
-            lon: Number(lon)
+            lon: Number(lon),
+            countryCode: String(p.countrycode || '').toLowerCase()
           };
         })
-        .filter(s => estDansParis(s.lat, s.lon));
-      if (adressesIdf.length > 0) {
-        return [...correspondancesStations, ...adressesIdf].slice(0, 8);
+        .filter(s => {
+          if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return false;
+          if (paysCode && s.countryCode !== paysCode) return false;
+          return true;
+        });
+      if (adressesMonde.length > 0) {
+        return [...correspondancesStations, ...adressesMonde].slice(0, 8);
       }
     }
   } catch {
     /* repli sur Nominatim */
   }
 
-  // 2. Repli Nominatim (OpenStreetMap) — limité à l'Île-de-France via viewbox + bounded=1
+  // 2. Repli Nominatim (OpenStreetMap) — filtrable par countrycodes
   try {
+    const filtrePaysNom = paysCode ? `&countrycodes=${encodeURIComponent(paysCode)}` : '';
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&viewbox=${minLon},${maxLat},${maxLon},${minLat}&bounded=1&q=${encodeURIComponent(texte)}`,
+      `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6${filtrePaysNom}&q=${encodeURIComponent(texte)}`,
       {
         headers: { 'Accept-Language': 'fr' },
         signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
@@ -108,12 +116,17 @@ export async function suggererAdresses(requete, biaisGeo = null, stationsConnues
           return {
             id: `nom-${item.place_id || idx}`,
             libelle: rue,
-            sousTitre: [addr.postcode, ville].filter(Boolean).join(' ') || item.display_name,
+            sousTitre: [ville, addr.country].filter(Boolean).join(', ') || item.display_name,
             lat: parseFloat(item.lat),
-            lon: parseFloat(item.lon)
+            lon: parseFloat(item.lon),
+            countryCode: String(addr.country_code || paysCode || '').toLowerCase()
           };
         })
-        .filter(s => estDansParis(s.lat, s.lon));
+        .filter(s => {
+          if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return false;
+          if (paysCode && s.countryCode !== paysCode) return false;
+          return true;
+        });
       if (adressesNom.length > 0) {
         return [...correspondancesStations, ...adressesNom].slice(0, 8);
       }
@@ -122,34 +135,41 @@ export async function suggererAdresses(requete, biaisGeo = null, stationsConnues
     /* repli sur API Adresse (France) */
   }
 
-  // 3. Repli API Adresse (data.gouv.fr) filtré sur l'Île-de-France
-  try {
-    const res = await fetch(
-      `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(texte)}&limit=8&autocomplete=1${biaisCoords}`,
-      { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined }
-    );
-    if (res.ok) {
-      const data = await res.json();
-      const adressesBan = (data?.features || [])
-        .map((f, idx) => {
-          const p = f.properties || {};
-          const [lon, lat] = f.geometry?.coordinates || [0, 0];
-          const sousTitre = [p.postcode, p.city || p.municipality].filter(Boolean).join(' ') || p.context || '';
-          return {
-            id: `ban-${p.id || idx}`,
-            libelle: p.name || p.label || texte,
-            sousTitre,
-            lat: Number(lat),
-            lon: Number(lon)
-          };
-        })
-        .filter(s => estDansParis(s.lat, s.lon));
-      if (adressesBan.length > 0) {
-        return [...correspondancesStations, ...adressesBan].slice(0, 8);
+  // 3. Repli API Adresse (data.gouv.fr) uniquement si France ou non contraint
+  if (!paysCode || paysCode === 'fr') {
+    try {
+      const res = await fetch(
+        `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(texte)}&limit=8&autocomplete=1${biaisCoords}`,
+        { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const adressesBan = (data?.features || [])
+          .map((f, idx) => {
+            const p = f.properties || {};
+            const [lon, lat] = f.geometry?.coordinates || [0, 0];
+            const sousTitre = [p.postcode, p.city || p.municipality].filter(Boolean).join(' ') || p.context || '';
+            return {
+              id: `ban-${p.id || idx}`,
+              libelle: p.name || p.label || texte,
+              sousTitre,
+              lat: Number(lat),
+              lon: Number(lon),
+              countryCode: 'fr'
+            };
+          })
+          .filter(s => {
+          if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return false;
+          if (paysCode && s.countryCode !== paysCode) return false;
+          return true;
+        });
+        if (adressesBan.length > 0) {
+          return [...correspondancesStations, ...adressesBan].slice(0, 8);
+        }
       }
+    } catch {
+      return correspondancesStations;
     }
-  } catch {
-    return correspondancesStations;
   }
 
   return correspondancesStations;
@@ -192,11 +212,20 @@ export async function calculerItineraires({ depart, arrivee, mode = 'transport',
   if (!depart || !arrivee) {
     throw new Error('Veuillez sélectionner un point de départ et une destination');
   }
-  if (!estDansParis(depart.lat, depart.lon) || !estDansParis(arrivee.lat, arrivee.lon)) {
-    throw new Error("Le calcul d'itinéraire est limité à l'Île-de-France");
-  }
   if (mode === 'transport') {
-    return calculerItinerairesTransportCommun({ depart, arrivee, stations });
+    let catalogue = stations;
+    if (!estDansParis(depart.lat, depart.lon) || !estDansParis(arrivee.lat, arrivee.lon)) {
+      const [zDep, zArr] = await Promise.all([
+        chargerTransportsMondiauxZone(depart.lat, depart.lon, 3000),
+        chargerTransportsMondiauxZone(arrivee.lat, arrivee.lon, 3000)
+      ]);
+      const parId = new Map((stations || []).map(s => [s.id, s]));
+      [...(zDep?.stations || []), ...(zArr?.stations || [])].forEach(s => {
+        if (!parId.has(s.id)) parId.set(s.id, s);
+      });
+      catalogue = Array.from(parId.values());
+    }
+    return calculerItinerairesTransportCommun({ depart, arrivee, stations: catalogue });
   }
 
   const couleurMode = mode === 'marche' ? '#38bdf8' : mode === 'velo' ? '#10b981' : '#4285F4';
